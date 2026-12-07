@@ -76,14 +76,14 @@ final class Scheduler {
             }
         }
         if (best < 0) {
-            stopGuard(GUARD_FILE, true);
+            stopGuard(guardFile(), true);
             p.edit().putBoolean("armed", false).remove("next").commit();
             Store.log(ctx, "ما بقي موعد قادم");
             return "ما بقي موعد قادم";
         }
         long prev = p.getLong("next", 0);
         p.edit().putLong("next", best).putInt("nextSlot", slot).commit();
-        if (!quiet || prev != best) startGuard(ctx, GUARD_FILE, best, "", true);
+        if (!quiet || prev != best) startGuard(ctx, guardFile(), best, "", true);
 
         PendingIntent op = alarmIntent(ctx, best);
         if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
@@ -114,7 +114,7 @@ final class Scheduler {
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), op);
         }
         Store.log(ctx, "تجربة الجدولة: " + fmt(at));
-        startGuard(ctx, TEST_FILE, at, "--ez test true --ei slot " + slot, false);
+        startGuard(ctx, testFile(), at, "--ez test true --ei slot " + slot, false);
         return at;
     }
 
@@ -122,7 +122,7 @@ final class Scheduler {
         Store.prefs(ctx).edit().putBoolean("armed", false).remove("next").commit();
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         am.cancel(alarmIntent(ctx, 0));
-        stopGuard(GUARD_FILE, true);
+        stopGuard(guardFile(), true);
     }
 
     // ---------------------------------------------------------------- المؤقت الاحتياطي بالروت
@@ -130,12 +130,23 @@ final class Scheduler {
     // هذا مؤقت يشتغل بالروت برا التطبيق: يصحّي الجوال قبل الموعد بعشر دقايق بمنبه الساعة الداخلية،
     // ويمسكه صاحي آخر عشر دقايق بس، ووقت الموعد يشغّل خدمة التنفيذ بنفسه.
 
-    static final String GUARD_FILE = "/data/local/tmp/autotap3.next";
-    static final String TEST_FILE = "/data/local/tmp/autotap3.test";
+    // لكل ملف (أساسي أو عمل) ملفاته الخاصة عشان ما يتداخلون
+    private static String userTag() {
+        int u = Root.user();
+        return u == 0 ? "" : "_u" + u;
+    }
+
+    static String guardFile() {
+        return "/data/local/tmp/autotap3" + userTag() + ".next";
+    }
+
+    static String testFile() {
+        return "/data/local/tmp/autotap3" + userTag() + ".test";
+    }
     private static final String RTC = "/sys/class/rtc/rtc0/wakealarm";
 
     private static String lockName(String file) {
-        return file.endsWith("test") ? "autotap3_test" : "autotap3_next";
+        return (file.endsWith("test") ? "autotap3_test" : "autotap3_next") + userTag();
     }
 
     static void startGuard(Context ctx, String file, long atMs, String extras, boolean rtc) {
@@ -145,7 +156,8 @@ final class Scheduler {
             long t = atMs / 1000;
             long now = System.currentTimeMillis() / 1000;
             String wl = lockName(file);
-            String am = Build.VERSION.SDK_INT >= 26 ? "am start-foreground-service" : "am startservice";
+            String am = (Build.VERSION.SDK_INT >= 26 ? "am start-foreground-service " : "am startservice ")
+                    + Root.userArg().trim();
             String tok = String.valueOf(atMs);
             String loop = "while [ \"$(cat " + file + " 2>/dev/null)\" = " + tok + " ]; do"
                     + " left=$((" + t + " - $(date +%s)));"

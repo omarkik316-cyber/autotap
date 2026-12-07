@@ -13,6 +13,16 @@ final class Root {
     private Root() {
     }
 
+    /** رقم المستخدم اللي التطبيق مثبت فيه: 0 للملف الأساسي، وغيره لملف العمل أو المستخدمين الثانيين. */
+    static int user() {
+        return android.os.Process.myUid() / 100000;
+    }
+
+    /** يضاف لأوامر am و appops عشان تشتغل على نفس الملف اللي فيه التطبيق (مهم لملف العمل). */
+    static String userArg() {
+        return "--user " + user() + " ";
+    }
+
     /** يحط النص بين علامتي تنصيص آمنة للشل. */
     static String q(String s) {
         return "'" + s.replace("'", "'\\''") + "'";

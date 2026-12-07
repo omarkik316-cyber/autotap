@@ -133,7 +133,11 @@ public class RunService extends Service {
         }
         targetPkg = c.pkg;
         lspWarned = false;
-        if (!Root.isRoot()) throw new IllegalStateException("ما فيه صلاحية روت، وافق عليها من مدير الروت");
+        if (!Root.isRoot()) {
+            throw new IllegalStateException(Root.user() != 0
+                    ? "ما فيه صلاحية روت لملف العمل. في Magisk: الإعدادات ← وضع تعدد المستخدمين ← «بإدارة المالك»"
+                    : "ما فيه صلاحية روت، وافق عليها من مدير الروت");
+        }
 
         Intent launch = getPackageManager().getLaunchIntentForPackage(c.pkg);
         ComponentName cn = launch != null ? launch.getComponent() : null;
@@ -143,9 +147,9 @@ public class RunService extends Service {
         wakeAndUnlock();
         StringBuilder sh = new StringBuilder();
         if (p.getBoolean("restart", true)) {
-            sh.append("am force-stop ").append(Root.q(c.pkg)).append("\nsleep 1\n");
+            sh.append("am force-stop ").append(Root.userArg()).append(Root.q(c.pkg)).append("\nsleep 1\n");
         }
-        sh.append("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n ")
+        sh.append("am start ").append(Root.userArg()).append("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n ")
                 .append(Root.q(cn.flattenToString())).append('\n');
         Store.log(this, (check ? "فحص بدون ضغط: " : "") + "أفتح " + p.getString("label", c.pkg));
         Root.run(sh.toString(), 30000);
@@ -160,7 +164,7 @@ public class RunService extends Service {
                 || r == Engine.Result.NOT_CONFIRMED || r == Engine.Result.TAPPED_NO_CHECK;
         if (pressed && p.getBoolean("close", true)) {
             SystemClock.sleep(4000); // عشان تلحق تشوف علامة الضغطة
-            Root.run("am force-stop " + Root.q(c.pkg) + "\ninput keyevent KEYCODE_HOME", 15000);
+            Root.run("am force-stop " + Root.userArg() + Root.q(c.pkg) + "\ninput keyevent KEYCODE_HOME", 15000);
             Store.log(this, "أغلقت التطبيق");
         }
         return r;

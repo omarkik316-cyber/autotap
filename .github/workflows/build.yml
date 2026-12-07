@@ -34,17 +34,17 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTap-3.3
+          name: AutoTap-3.4
           path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
 
       - name: Publish APK to apk branch
         run: |
           mkdir -p /tmp/out
-          cp "$PROJ"/app/build/outputs/apk/release/*.apk /tmp/out/AutoTap-3.3.apk
+          cp "$PROJ"/app/build/outputs/apk/release/*.apk /tmp/out/AutoTap-3.4.apk
           cd /tmp/out
           git init -q -b apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add AutoTap-3.3.apk
+          git add AutoTap-3.4.apk
           git commit -q -m "APK from ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk

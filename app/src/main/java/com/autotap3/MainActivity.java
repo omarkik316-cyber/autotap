@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         p = Store.prefs(this);
         dp = getResources().getDisplayMetrics().density;
-        setTitle("ضغطة مجدولة 3.3");
+        setTitle("ضغطة مجدولة 3.4");
         setContentView(buildUi());
         load();
         RunService.channels(this);
@@ -589,17 +589,21 @@ public class MainActivity extends Activity {
     private void grantPerms() {
         toast("أطلب الروت... وافق إذا طلع لك طلب");
         final String pkg = getPackageName();
+        final String u = Root.userArg();
         new Thread(() -> {
             String sh = "id\n"
-                    + "appops set " + pkg + " SYSTEM_ALERT_WINDOW allow\n"
-                    + "pm grant " + pkg + " android.permission.POST_NOTIFICATIONS 2>/dev/null\n"
-                    + "appops set " + pkg + " POST_NOTIFICATION allow 2>/dev/null\n"
-                    + "appops set " + pkg + " SCHEDULE_EXACT_ALARM allow 2>/dev/null\n"
-                    + "appops set " + pkg + " RUN_IN_BACKGROUND allow 2>/dev/null\n"
-                    + "appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow 2>/dev/null\n"
+                    + "appops set " + u + pkg + " SYSTEM_ALERT_WINDOW allow\n"
+                    + "pm grant " + u + pkg + " android.permission.POST_NOTIFICATIONS 2>/dev/null\n"
+                    + "appops set " + u + pkg + " POST_NOTIFICATION allow 2>/dev/null\n"
+                    + "appops set " + u + pkg + " SCHEDULE_EXACT_ALARM allow 2>/dev/null\n"
+                    + "appops set " + u + pkg + " RUN_IN_BACKGROUND allow 2>/dev/null\n"
+                    + "appops set " + u + pkg + " RUN_ANY_IN_BACKGROUND allow 2>/dev/null\n"
                     + "dumpsys deviceidle whitelist +" + pkg + " >/dev/null 2>&1\n";
             boolean ok = Root.run(sh, 30000).contains("uid=0");
-            String msg = ok ? "الروت شغال وانعطت الأذونات" : "ما انعطت صلاحية الروت، وافق عليها من مدير الروت (Magisk أو KernelSU)";
+            String msg = ok ? "الروت شغال وانعطت الأذونات" + (Root.user() != 0 ? " (ملف العمل، المستخدم " + Root.user() + ")" : "")
+                    : Root.user() != 0
+                    ? "ما انعطت صلاحية الروت. التطبيق في ملف العمل: افتح Magisk في الملف الأساسي ← الإعدادات ← وضع تعدد المستخدمين ← «بإدارة المالك»، وبعدها اضغط الزر مرة ثانية ووافق"
+                    : "ما انعطت صلاحية الروت، وافق عليها من مدير الروت (Magisk أو KernelSU)";
             Store.log(this, msg);
             runOnUiThread(() -> {
                 toast(msg);
@@ -612,13 +616,13 @@ public class MainActivity extends Activity {
     private void copyReport() {
         toast("أجمع التقرير...");
         new Thread(() -> {
-            StringBuilder r = new StringBuilder("AutoTap 3.3\n");
+            StringBuilder r = new StringBuilder("AutoTap 3.4\n");
             r.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT)
-                    .append(") ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
+                    .append(") user=").append(Root.user()).append(' ').append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
             String me = getPackageName();
             r.append(Root.run("id\nwm size\nwm density\ngetprop ro.build.display.id\n"
                     + "dumpsys power | grep -m1 mWakefulness=\n"
-                    + "echo guard=$(cat " + Scheduler.GUARD_FILE + " 2>/dev/null) test=$(cat " + Scheduler.TEST_FILE + " 2>/dev/null)\n"
+                    + "echo guard=$(cat " + Scheduler.guardFile() + " 2>/dev/null) test=$(cat " + Scheduler.testFile() + " 2>/dev/null)\n"
                     + "echo wakelocks=$(cat /sys/power/wake_lock 2>/dev/null | tr ' ' '\\n' | grep autotap3)\n"
                     + "echo rtc=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null) now=$(date +%s)\n"
                     + "echo guards=$(ps -A -o ARGS 2>/dev/null | grep -c '[a]utotap3_')\n"
