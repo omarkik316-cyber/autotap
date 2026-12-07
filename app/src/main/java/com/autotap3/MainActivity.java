@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private Button appBtn, dateBtn;
     private CheckBox daily, outOn, restart, close, sleepAfter, lsposed;
     private LinearLayout outBox, advBox;
-    private EditText waitButton, waitSuccess, tries, retryGap, pressMs, pointDelay;
+    private EditText waitButton, waitSuccess, tries, retryGap, pressMs, pointDelay, preTapDelay;
     private final Button[] timeBtn = new Button[2];
     private final EditText[] button = new EditText[2];
     private final EditText[] success = new EditText[2];
@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         p = Store.prefs(this);
         dp = getResources().getDisplayMetrics().density;
-        setTitle("ضغطة مجدولة 3.4");
+        setTitle("ضغطة مجدولة 3.5");
         setContentView(buildUi());
         load();
         RunService.channels(this);
@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
         waitSuccess = field(advBox, "انتظار علامة النجاح بعد آخر ضغطة (ثواني)", NUM);
         tries = field(advBox, "أقصى عدد ضغطات", NUM);
         retryGap = field(advBox, "يعيد الضغط بعد كم ثانية إذا ما أثرت الضغطة", NUM);
+        preTapDelay = field(advBox, "بعد ما يجهز الزر: كم ثانية ينتظر قبل ما يضغط", NUM);
         pressMs = field(advBox, "مدة الضغطة بالملي ثانية (0 = لمسة خاطفة)", NUM);
         restart = check(advBox, "أعد فتح التطبيق من جديد قبل الضغط");
         close = check(advBox, "اطلع من التطبيق بعد الضغط");
@@ -305,6 +306,7 @@ public class MainActivity extends Activity {
         close.setChecked(p.getBoolean("close", true));
         sleepAfter.setChecked(p.getBoolean("sleepAfter", true));
         pointDelay.setText(String.valueOf(p.getInt("pointDelay", 3)));
+        preTapDelay.setText(String.valueOf(p.getInt("preTapDelay", 1)));
         lsposed.setChecked(p.getBoolean("lsposed", false));
     }
 
@@ -336,6 +338,7 @@ public class MainActivity extends Activity {
                 .putBoolean("sleepAfter", sleepAfter.isChecked())
                 .putBoolean("lsposed", lsposed.isChecked());
         e.putInt("pointDelay", num(pointDelay, 3, 0, 120));
+        e.putInt("preTapDelay", num(preTapDelay, 1, 0, 60));
         e.commit();
     }
 
@@ -616,7 +619,7 @@ public class MainActivity extends Activity {
     private void copyReport() {
         toast("أجمع التقرير...");
         new Thread(() -> {
-            StringBuilder r = new StringBuilder("AutoTap 3.4\n");
+            StringBuilder r = new StringBuilder("AutoTap 3.5\n");
             r.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT)
                     .append(") user=").append(Root.user()).append(' ').append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
             String me = getPackageName();

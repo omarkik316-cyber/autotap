@@ -12,6 +12,7 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -93,9 +94,13 @@ public class Hook implements IXposedHookLoadPackage {
             reply(c, i, true, "جاهزة داخل " + c.getPackageName());
             return;
         }
+        final int x = i.getIntExtra("x", -1), y = i.getIntExtra("y", -1);
+        if ("click".equals(op)) {
+            click(c, i, x, y);
+            return;
+        }
         if (!"tap".equals(op)) return;
 
-        final int x = i.getIntExtra("x", -1), y = i.getIntExtra("y", -1);
         final View root = rootAt(x, y);
         if (root == null) {
             reply(c, i, false, "ما لقيت نافذة للتطبيق عند " + x + "," + y);
@@ -120,6 +125,28 @@ public class Hook implements IXposedHookLoadPackage {
             reply(ctx, req, true, "ضغطت من داخل التطبيق عند " + x + "," + y + " على " + describe(hit)
                     + (h1 || h2 ? "" : " (العنصر ما تفاعل مع اللمسة)"));
         }, 90);
+    }
+
+    /** يشغّل أمر الزر مباشرة (performClick) على أقرب عنصر قابل للضغط تحت النقطة، بدون لمس. */
+    private static void click(Context c, Intent i, int x, int y) {
+        View root = rootAt(x, y);
+        if (root == null) {
+            reply(c, i, false, "ما لقيت نافذة للتطبيق عند " + x + "," + y);
+            return;
+        }
+        View hit = deepest(root, x, y);
+        View v = hit;
+        while (v != null && !(v.isClickable() && v.isEnabled())) {
+            ViewParent p = v.getParent();
+            v = p instanceof View ? (View) p : null;
+        }
+        if (v == null) {
+            reply(c, i, false, "ما فيه عنصر قابل للضغط تحت النقطة (" + describe(hit) + ")، الواجهة ممكن مبنية بطريقة ما تدعم هذا");
+            return;
+        }
+        boolean done = v.performClick();
+        reply(c, i, done, done ? "شغّلت أمر الزر مباشرة على " + describe(v)
+                : "العنصر " + describe(v) + " ما عنده أمر ضغط");
     }
 
     /** يرد بالـ PendingIntent اللي أرسله «ضغطة مجدولة»، عشان ما تمنعه قيود رؤية التطبيقات. */

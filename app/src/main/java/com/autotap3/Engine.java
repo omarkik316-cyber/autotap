@@ -12,7 +12,8 @@ final class Engine {
     interface Device {
         String dumpUi();
 
-        void tap(int x, int y);
+        /** attempt: رقم المحاولة، عشان كل محاولة تجرب طريقة ضغط مختلفة. */
+        void tap(int x, int y, int attempt);
 
         /** يرسم علامة على الشاشة عند النقطة. */
         void mark(int x, int y, String label, long showMs);
@@ -44,6 +45,7 @@ final class Engine {
         int retryGap = 6;   // كم ثانية ينتظر قبل ما يعيد الضغط إذا الزر ما زال موجود
         int[] point;        // x,y حددها المستخدم بنفسه، أو null
         int pointDelay = 3; // انتظار بعد ظهور التطبيق قبل الضغط على النقطة (إذا ما فيه نص زر)
+        int preTapDelay = 1; // انتظار بعد ما يجهز الزر وقبل أول ضغطة
         boolean checkOnly;
     }
 
@@ -269,14 +271,29 @@ final class Engine {
         Set<String> fresh = new LinkedHashSet<>();
         Target t = f.target;
         boolean gone = false;
+        boolean saidBusy = false;
         int tries = Math.max(1, c.tries);
         boolean hasSuccess = UiTree.norm(c.success).length() > 0;
+
+        if (c.preTapDelay > 0) {
+            d.log("الزر جاهز، أنتظر " + c.preTapDelay + " ثانية لين تستقر الصفحة");
+            d.sleep(c.preTapDelay * 1000L);
+            UiTree tr = UiTree.parse(d.dumpUi());
+            if (tr.ok) {
+                if (shows(tr, c)) {
+                    d.log("رسالة النجاح ظاهرة قبل الضغط، فما ينفع أتأكد منها. ما ضغطت");
+                    return Result.SUCCESS_ALREADY_VISIBLE;
+                }
+                Target nt = pick(candidates(tr, c, true), c.which);
+                if (nt != null) t = nt;
+            }
+        }
 
         for (int attempt = 1; attempt <= tries; attempt++) {
             int x = c.point != null ? c.point[0] : t.x;
             int y = c.point != null ? c.point[1] : t.y;
             d.clearMarks();
-            d.tap(x, y);
+            d.tap(x, y, attempt);
             d.mark(x, y, String.valueOf(attempt), 5000);
             d.log("ضغطة رقم " + attempt + " عند " + x + "," + y + (c.point != null ? " (المكان اللي حددته)" : ""));
             if (!hasSuccess) {
@@ -305,6 +322,14 @@ final class Engine {
                 Target nt = pick(candidates(tr, c, true), c.which);
                 if (nt == null) {
                     if (tr.hasPkg(c.pkg)) goneCount++;
+                } else if (!nt.ready) {
+                    // الزر صار رمادي ومعطّل: التطبيق استلم الضغطة ويشتغل عليها، ما نعيد الضغط عشان ما يتكرر
+                    goneCount = 0;
+                    if (!saidBusy) {
+                        d.log("بعد الضغط صار الزر معطّل (رمادي): التطبيق استلم الضغطة، أنتظر رده");
+                        saidBusy = true;
+                    }
+                    gapEnd = d.now() + Math.max(2, c.retryGap) * 1000L;
                 } else {
                     goneCount = 0;
                     if (!last && d.now() >= gapEnd) {
@@ -375,7 +400,7 @@ final class Engine {
 
         for (int attempt = 1; attempt <= tries; attempt++) {
             d.clearMarks();
-            d.tap(x, y);
+            d.tap(x, y, attempt);
             d.mark(x, y, String.valueOf(attempt), 5000);
             d.log("ضغطة رقم " + attempt + " عند " + x + "," + y + " (المكان اللي حددته)");
             if (!hasSuccess) {

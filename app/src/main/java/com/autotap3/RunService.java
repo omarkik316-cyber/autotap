@@ -239,28 +239,41 @@ public class RunService extends Service {
         }
 
         @Override
-        public void tap(int x, int y) {
+        public void tap(int x, int y, int attempt) {
             checkCancel();
-            if (Store.prefs(RunService.this).getBoolean("lsposed", false)) {
-                String r = Lsp.request(RunService.this, targetPkg, "tap", x, y, 3000);
+            // كل محاولة بطريقة مختلفة، عشان لو التطبيق ما يقبل طريقة يجرب غيرها
+            if (Store.prefs(RunService.this).getBoolean("lsposed", false) && attempt <= 2) {
+                // 1: لمسة إصبع من داخل التطبيق، 2: تنفيذ أمر الزر مباشرة (performClick) بدون لمس
+                String op = attempt == 1 ? "tap" : "click";
+                String r = Lsp.request(RunService.this, targetPkg, op, x, y, 3000);
                 if (r != null) {
-                    Store.log(RunService.this, "LSPosed: " + r);
+                    Store.log(RunService.this, "طريقة الضغطة: LSPosed " + (attempt == 1 ? "لمسة من داخل التطبيق" : "أمر الزر مباشرة") + " ← " + r);
                     return;
                 }
                 if (!lspWarned) {
-                    Store.log(RunService.this, "إضافة LSPosed ما ردت، ضغطت بالروت بدالها. افحصها من الإعدادات المتقدمة");
+                    Store.log(RunService.this, "إضافة LSPosed ما قدرت، أضغط بالروت بدالها");
                     lspWarned = true;
                 }
             }
             int ms = Store.prefs(RunService.this).getInt("pressMs", 80);
-            if (ms > 0) {
-                String out = Root.run("input touchscreen swipe " + x + " " + y + " " + x + " " + y + " " + ms, 15000);
-                if (out.contains("rror") || out.contains("sage") || out.contains("nknown")) {
-                    Root.run("input tap " + x + " " + y, 15000);
-                }
+            int kind = (attempt - 1) % 3; // 0: الضغطة المضبوطة، 1: نقرة سريعة، 2: ضغطة أطول
+            String cmd, how;
+            if (kind == 0 && ms > 0) {
+                cmd = "input touchscreen swipe " + x + " " + y + " " + x + " " + y + " " + ms;
+                how = "لمسة بالروت " + ms + " ملي ثانية";
+            } else if (kind == 2) {
+                cmd = "input touchscreen swipe " + x + " " + y + " " + x + " " + y + " 180";
+                how = "لمسة أطول بالروت 180 ملي ثانية";
             } else {
-                Root.run("input tap " + x + " " + y, 15000);
+                cmd = "input touchscreen tap " + x + " " + y;
+                how = "نقرة سريعة بالروت";
             }
+            String out = Root.run(cmd, 15000);
+            if (out.contains("rror") || out.contains("sage") || out.contains("nknown")) {
+                Root.run("input tap " + x + " " + y, 15000);
+                how += " (ما مشت، استخدمت input tap)";
+            }
+            Store.log(RunService.this, "طريقة الضغطة: " + how);
         }
 
         @Override
