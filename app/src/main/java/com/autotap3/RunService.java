@@ -1,0 +1,342 @@
+package com.autotap3;
+
+import android.app.Notification;
+import android.app.KeyguardManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.util.DisplayMetrics;
+
+/** خدمة تفتح التطبيق وتدور على الزر وتضغطه. */
+public class RunService extends Service {
+
+    static volatile boolean cancelled;
+    private static volatile boolean running;
+
+    private static final String DUMP = "/data/local/tmp/autotap3.xml";
+    private static final String CH_RUN = "run";
+    private static final String CH_RESULT = "result";
+
+    static final class Cancelled extends RuntimeException {
+        Cancelled() {
+            super("تم إلغاء التنفيذ");
+        }
+    }
+
+    static boolean isRunning() {
+        return running;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        startFg("جاري التنفيذ...");
+
+        long at = intent != null ? intent.getLongExtra("at", 0) : 0;
+        int slot = intent != null ? intent.getIntExtra("slot", 0) : 0;
+        boolean check = intent != null && intent.getBooleanExtra("check", false);
+        boolean test = intent != null && intent.getBooleanExtra("test", false);
+
+        boolean guard = intent != null && intent.getBooleanExtra("guard", false);
+        String via = guard ? " (من المؤقت الاحتياطي)" : " (من منبه أندرويد)";
+
+        if (test) {
+            SharedPreferences p = Store.prefs(this);
+            if (at == p.getLong("lastTest", 0)) {
+                if (!running) finish();
+                return START_NOT_STICKY; // وصلت من الطريقين، تكفي مرة
+            }
+            p.edit().putLong("lastTest", at).commit();
+            check = true;
+            Store.log(this, "حان موعد تجربة الجدولة (بدون ضغط)" + via);
+        } else if (at != 0) {
+            SharedPreferences p = Store.prefs(this);
+            if (!p.getBoolean("armed", false) || at != p.getLong("next", 0)) {
+                if (at != p.getLong("lastFired", 0)) Store.log(this, "منبه قديم أو ملغي، تجاهلته");
+                if (!running) finish();
+                return START_NOT_STICKY;
+            }
+            slot = p.getInt("nextSlot", 0);
+            check = false;
+            p.edit().putLong("lastFired", at).commit();
+            Store.log(this, "حان موعد " + Store.slotName(slot) + via);
+            Scheduler.schedule(this); // الموعد اللي بعده
+        }
+
+        if (running) {
+            Store.log(this, "فيه تنفيذ شغال، تجاهلت الطلب الجديد");
+            return START_NOT_STICKY;
+        }
+        running = true;
+        cancelled = false;
+
+        final int fSlot = slot;
+        final boolean fCheck = check;
+        new Thread(() -> work(fSlot, fCheck), "autotap3-run").start();
+        return START_NOT_STICKY;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void work(int slot, boolean check) {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean wasOff = !pm.isInteractive(); // قبل ما يصحيها قفل التشغيل
+        PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE, "autotap3:run");
+        wl.acquire(10 * 60 * 1000L);
+        String msg;
+        boolean good;
+        try {
+            Engine.Result r = execute(slot, check);
+            msg = message(r);
+            good = r == Engine.Result.CONFIRMED || r == Engine.Result.FOUND_ONLY
+                    || r == Engine.Result.TAPPED_NO_CHECK;
+        } catch (Cancelled e) {
+            msg = "تم إلغاء التنفيذ";
+            good = true;
+        } catch (Throwable e) {
+            msg = "❌ " + e.getMessage();
+            good = false;
+        } finally {
+            if (wl.isHeld()) wl.release();
+        }
+        if (wasOff && Store.prefs(this).getBoolean("sleepAfter", true)) {
+            if (check) SystemClock.sleep(8000); // عشان تلحق تشوف العلامة
+            Root.run("input keyevent KEYCODE_SLEEP", 10000);
+            Store.log(this, "رجّعت الشاشة مطفية مثل ما كانت");
+        }
+        Store.log(this, msg);
+        notifyResult(Store.slotName(slot) + (check ? " (فحص)" : ""), msg, !good);
+        running = false;
+        finish();
+    }
+
+    private Engine.Result execute(int slot, boolean check) {
+        Engine.Config c = Store.config(this, slot);
+        c.checkOnly = check;
+        if (c.pkg.isEmpty()) throw new IllegalStateException("اختر التطبيق أول");
+        if (c.button.trim().isEmpty() && c.point == null) {
+            throw new IllegalStateException("اكتب نص زر " + Store.slotName(slot) + " أو حدد مكان الضغطة");
+        }
+        targetPkg = c.pkg;
+        lspWarned = false;
+        if (!Root.isRoot()) throw new IllegalStateException("ما فيه صلاحية روت، وافق عليها من مدير الروت");
+
+        Intent launch = getPackageManager().getLaunchIntentForPackage(c.pkg);
+        ComponentName cn = launch != null ? launch.getComponent() : null;
+        if (cn == null) throw new IllegalStateException("التطبيق المختار غير موجود");
+
+        SharedPreferences p = Store.prefs(this);
+        wakeAndUnlock();
+        StringBuilder sh = new StringBuilder();
+        if (p.getBoolean("restart", true)) {
+            sh.append("am force-stop ").append(Root.q(c.pkg)).append("\nsleep 1\n");
+        }
+        sh.append("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n ")
+                .append(Root.q(cn.flattenToString())).append('\n');
+        Store.log(this, (check ? "فحص بدون ضغط: " : "") + "أفتح " + p.getString("label", c.pkg));
+        Root.run(sh.toString(), 30000);
+
+        if (!Overlay.allowed(this)) {
+            Store.log(this, "ما فيه إذن الرسم فوق التطبيقات، فما راح تطلع علامة الضغطة. اضغط «طلب الصلاحيات بالروت»");
+        }
+
+        Engine.Result r = Engine.run(device, c);
+
+        boolean pressed = r == Engine.Result.CONFIRMED || r == Engine.Result.GONE_UNCONFIRMED
+                || r == Engine.Result.NOT_CONFIRMED || r == Engine.Result.TAPPED_NO_CHECK;
+        if (pressed && p.getBoolean("close", true)) {
+            SystemClock.sleep(4000); // عشان تلحق تشوف علامة الضغطة
+            Root.run("am force-stop " + Root.q(c.pkg) + "\ninput keyevent KEYCODE_HOME", 15000);
+            Store.log(this, "أغلقت التطبيق");
+        }
+        return r;
+    }
+
+    /** يصحّي الشاشة ويفتح قفل السحب، ويتأكد إنه انفتح فعلاً. */
+    private void wakeAndUnlock() {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        String state = Root.run("dumpsys power | grep -m1 mWakefulness=", 10000).trim();
+        Store.log(this, "حالة الجوال: " + (state.isEmpty() ? "?" : state)
+                + (km.isKeyguardLocked() ? "، القفل ظاهر" : "، بدون قفل"));
+        Root.run("input keyevent KEYCODE_WAKEUP", 10000);
+        int x = dm.widthPixels / 2, y1 = dm.heightPixels * 8 / 10, y2 = dm.heightPixels * 2 / 10;
+        for (int i = 1; i <= 3; i++) {
+            checkCancel();
+            if (!pm.isInteractive()) Root.run("input keyevent KEYCODE_WAKEUP", 10000);
+            SystemClock.sleep(700);
+            if (!km.isKeyguardLocked()) break;
+            Root.run("wm dismiss-keyguard", 10000);
+            SystemClock.sleep(1200);
+            if (!km.isKeyguardLocked()) break;
+            // بعض الجوالات (سامسونج وشاومي) تحتاج سحب لفوق
+            Root.run("input swipe " + x + " " + y1 + " " + x + " " + y2 + " 300\nsleep 1\ninput keyevent 82", 10000);
+            SystemClock.sleep(1200);
+            if (!km.isKeyguardLocked()) break;
+        }
+        if (!pm.isInteractive()) {
+            Store.log(this, "الشاشة ما صحت");
+        } else if (km.isKeyguardLocked()) {
+            Store.log(this, km.isKeyguardSecure()
+                    ? "الشاشة صحت بس عليها رمز قفل، التطبيق ما يقدر يفتحه"
+                    : "الشاشة صحت بس القفل ما انفتح، بكمل وأشوف");
+        } else {
+            Store.log(this, "صحّيت الشاشة وفتحت القفل");
+        }
+    }
+
+    private static String message(Engine.Result r) {
+        switch (r) {
+            case CONFIRMED:
+                return "✅ نجح: ظهرت علامة النجاح";
+            case FOUND_ONLY:
+                return "🔍 لقيت الزر وعلّمت مكانه بدون ضغط";
+            case TAPPED_NO_CHECK:
+                return "☑️ ضغطت على المكان اللي حددته (ما فيه رسالة نجاح أتأكد منها)";
+            case GONE_UNCONFIRMED:
+                return "⚠️ ضغطت والزر اختفى، لكن ما ظهرت علامة النجاح";
+            case NOT_CONFIRMED:
+                return "❌ ضغطت لكن ما تأكد النجاح، افحص بنفسك";
+            case SUCCESS_ALREADY_VISIBLE:
+                return "❌ ما ضغطت: رسالة النجاح ظاهرة من قبل";
+            default:
+                return "❌ ما لقيت الزر";
+        }
+    }
+
+    private volatile String targetPkg = "";
+    private volatile boolean lspWarned;
+
+    private void checkCancel() {
+        if (cancelled) throw new Cancelled();
+    }
+
+    private final Engine.Device device = new Engine.Device() {
+        @Override
+        public String dumpUi() {
+            checkCancel();
+            return Root.run("rm -f " + DUMP + "\nuiautomator dump " + DUMP + " >/dev/null 2>&1\ncat " + DUMP
+                    + " 2>/dev/null", 25000);
+        }
+
+        @Override
+        public void tap(int x, int y) {
+            checkCancel();
+            if (Store.prefs(RunService.this).getBoolean("lsposed", false)) {
+                String r = Lsp.request(RunService.this, targetPkg, "tap", x, y, 3000);
+                if (r != null) {
+                    Store.log(RunService.this, "LSPosed: " + r);
+                    return;
+                }
+                if (!lspWarned) {
+                    Store.log(RunService.this, "إضافة LSPosed ما ردت، ضغطت بالروت بدالها. افحصها من الإعدادات المتقدمة");
+                    lspWarned = true;
+                }
+            }
+            int ms = Store.prefs(RunService.this).getInt("pressMs", 80);
+            if (ms > 0) {
+                String out = Root.run("input touchscreen swipe " + x + " " + y + " " + x + " " + y + " " + ms, 15000);
+                if (out.contains("rror") || out.contains("sage") || out.contains("nknown")) {
+                    Root.run("input tap " + x + " " + y, 15000);
+                }
+            } else {
+                Root.run("input tap " + x + " " + y, 15000);
+            }
+        }
+
+        @Override
+        public void mark(int x, int y, String label, long showMs) {
+            if (Overlay.allowed(RunService.this)) Overlay.mark(RunService.this, x, y, label, showMs);
+        }
+
+        @Override
+        public void clearMarks() {
+            Overlay.clearSync(RunService.this);
+            SystemClock.sleep(150);
+        }
+
+        @Override
+        public void log(String s) {
+            Store.log(RunService.this, s);
+        }
+
+        @Override
+        public long now() {
+            return SystemClock.elapsedRealtime();
+        }
+
+        @Override
+        public void sleep(long ms) {
+            SystemClock.sleep(ms);
+            checkCancel();
+        }
+    };
+
+    // ---------------------------------------------------------------- الإشعارات
+
+    static void channels(Context c) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel(CH_RUN, "التنفيذ", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(CH_RESULT, "النتائج", NotificationManager.IMPORTANCE_HIGH));
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    static Notification.Builder builder(Context c, String channel) {
+        return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
+    }
+
+    private void startFg(String text) {
+        channels(this);
+        Notification n = builder(this, CH_RUN)
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle("ضغطة مجدولة")
+                .setContentText(text)
+                .setOngoing(true)
+                .build();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(1, n);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void notifyResult(String title, String text, boolean loud) {
+        channels(this);
+        PendingIntent open = PendingIntent.getActivity(this, 9, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = builder(this, CH_RESULT)
+                .setSmallIcon(loud ? android.R.drawable.ic_dialog_alert : android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true);
+        if (loud) b.setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH);
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(loud ? 3 : 2, b.build());
+    }
+
+    @SuppressWarnings("deprecation")
+    private void finish() {
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+        stopSelf();
+    }
+}

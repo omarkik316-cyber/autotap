@@ -1,0 +1,50 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: |
+          if [ -f AutoTap3.zip ]; then unzip -o -q AutoTap3.zip; fi
+          f=$(find . -name settings.gradle -not -path './.git/*' | head -n 1)
+          if [ -z "$f" ]; then echo "ما لقيت المشروع. ارفع AutoTap3.zip في الصفحة الرئيسية للمستودع"; exit 1; fi
+          echo "PROJ=$(dirname "$f")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build
+        run: cd "$PROJ" && gradle assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoTap-3.3
+          path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
+
+      - name: Publish APK to apk branch
+        run: |
+          mkdir -p /tmp/out
+          cp "$PROJ"/app/build/outputs/apk/release/*.apk /tmp/out/AutoTap-3.3.apk
+          cd /tmp/out
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add AutoTap-3.3.apk
+          git commit -q -m "APK from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk

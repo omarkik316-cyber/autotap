@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.autotap3'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.autotap3'
+        minSdk 23
+        targetSdk 34
+        versionCode 33
+        versionName '3.3'
+    }
+
+    // مفتاح توقيع ثابت عشان التحديثات الجاية تنزل فوق القديمة بدون حذف
+    signingConfigs {
+        mine {
+            storeFile file('autotap.p12')
+            storeType 'pkcs12'
+            storePassword 'autotap123'
+            keyAlias 'autotap'
+            keyPassword 'autotap123'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.mine
+        }
+        debug {
+            signingConfig signingConfigs.mine
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    // واجهات LSPosed/Xposed للترجمة بس
+    compileOnly project(':xposed-stubs')
+}
