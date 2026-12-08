@@ -1,9 +1,0 @@
-// واجهات Xposed للترجمة بس. ما تدخل في الـ APK: LSPosed يوفرها وقت التشغيل.
-plugins {
-    id 'java-library'
-}
-
-java {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
-}

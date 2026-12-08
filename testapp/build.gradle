@@ -1,0 +1,26 @@
+// تطبيق تجربة: زر «تسجيل الحضور» يتفعّل بعد ثانيتين، ولما ينضغط تطلع «تم تسجيل الحضور بنجاح».
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.autotap.testtarget'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.autotap.testtarget'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+}

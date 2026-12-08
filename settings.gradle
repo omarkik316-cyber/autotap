@@ -12,6 +12,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'AutoTap3'
+rootProject.name = 'AutoTap4'
 include ':app'
-include ':xposed-stubs'
+include ':testapp'

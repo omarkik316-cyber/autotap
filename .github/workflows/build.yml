@@ -1,4 +1,4 @@
-name: Build APK
+name: Build and test
 
 on:
   push:
@@ -13,13 +13,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack project
-        run: |
-          if [ -f AutoTap3.zip ]; then unzip -o -q AutoTap3.zip; fi
-          f=$(find . -name settings.gradle -not -path './.git/*' | head -n 1)
-          if [ -z "$f" ]; then echo "ما لقيت المشروع. ارفع AutoTap3.zip في الصفحة الرئيسية للمستودع"; exit 1; fi
-          echo "PROJ=$(dirname "$f")" >> "$GITHUB_ENV"
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,21 +23,32 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build
-        run: cd "$PROJ" && gradle assembleRelease --no-daemon --stacktrace
+        run: gradle :app:assembleRelease :testapp:assembleDebug --no-daemon --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test on Android 12 emulator
+        uses: reactivecircus/android-emulator-runner@v2
         with:
-          name: AutoTap-3.9
-          path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
+          api-level: 31
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/e2e.sh
 
       - name: Publish APK to apk branch
         run: |
           mkdir -p /tmp/out
-          cp "$PROJ"/app/build/outputs/apk/release/*.apk /tmp/out/AutoTap-3.9.apk
+          cp app/build/outputs/apk/release/app-release.apk /tmp/out/AutoTap-4.0.apk
           cd /tmp/out
           git init -q -b apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add AutoTap-3.9.apk
+          git add AutoTap-4.0.apk
           git commit -q -m "APK from ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk

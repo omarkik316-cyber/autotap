@@ -1,16 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- صلاحية بتوقيع التطبيق: ما يرسل طلب ضغط لإضافة LSPosed إلا «ضغطة مجدولة» نفسه -->
-    <permission
-        android:name="com.autotap3.permission.LSP"
-        android:protectionLevel="signature" />
-    <uses-permission android:name="com.autotap3.permission.LSP" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -18,7 +11,7 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
 
-    <!-- عشان تطلع قائمة التطبيقات في أندرويد 11 وفوق -->
+    <!-- عشان تطلع كل التطبيقات (والعمل) في القائمة -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -33,17 +26,6 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
 
-        <!-- إضافة LSPosed: الكلاس في assets/xposed_init -->
-        <meta-data
-            android:name="xposedmodule"
-            android:value="true" />
-        <meta-data
-            android:name="xposeddescription"
-            android:value="ضغطة مجدولة: يضغط من داخل التطبيق اللي تعلّم عليه في النطاق" />
-        <meta-data
-            android:name="xposedminversion"
-            android:value="82" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -54,21 +36,43 @@
             </intent-filter>
         </activity>
 
+        <!-- شاشة شفافة تفتح القفل وتفتح التطبيق المستهدف، في مهمة منفصلة عشان ما تطلع واجهتنا -->
+        <activity
+            android:name=".UnlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <service
+            android:name=".TapService"
+            android:exported="true"
+            android:label="ضغطة مجدولة"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tap_service" />
+        </service>
+
         <service
             android:name=".RunService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs a tap automation the user scheduled" />
+                android:value="Runs a tap the user scheduled" />
         </service>
 
         <receiver
-            android:name=".AlarmReceiver"
+            android:name=".Scheduler$Alarm"
             android:exported="false" />
 
         <receiver
-            android:name=".BootReceiver"
+            android:name=".Scheduler$Boot"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -77,5 +81,10 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- ضبط وتشغيل بأوامر الروت فقط (غير مكشوف للتطبيقات) -->
+        <receiver
+            android:name=".ConfigReceiver"
+            android:exported="false" />
     </application>
 </manifest>
