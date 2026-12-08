@@ -60,8 +60,14 @@ final class Marks {
     }
 
     /** دائرة على مكان الضغطة، ما تمسك اللمس، وتختفي بعد ٤ ثواني. */
+    /** نافذة الخدمة لازم تتفتح من سياق الخدمة نفسها، غيرها يرفضها النظام. */
+    private static Context windowCtx(Context ctx) {
+        TapService s = TapService.instance;
+        return s != null ? s : ctx.getApplicationContext();
+    }
+
     static void mark(final Context ctx, final int x, final int y, final String label) {
-        final Context app = ctx.getApplicationContext();
+        final Context app = windowCtx(ctx);
         if (!allowed(app)) return;
         MAIN.post(() -> {
             try {
@@ -90,7 +96,7 @@ final class Marks {
 
     /** طبقة تلمس فيها مكان الزر عشان ينحفظ. */
     static void showPicker(final Context ctx, final String key, long delayMs) {
-        final Context app = ctx.getApplicationContext();
+        final Context app = windowCtx(ctx);
         MAIN.postDelayed(() -> {
             try {
                 WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);

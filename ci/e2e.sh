@@ -106,9 +106,10 @@ adb shell rm -f /data/data/$T/files/autotap_no_hook
 cfg "--esa set 'b:lsposed=false'"
 
 echo "=============== 2هـ) بدون إمكانية الوصول نهائياً: الإضافة لحالها (حالة ملف العمل)"
-adb shell settings put secure enabled_accessibility_services ""
-adb shell settings put secure accessibility_enabled 0
-sleep 4
+adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
+adb shell settings delete secure enabled_accessibility_services
+adb shell settings delete secure accessibility_enabled
+sleep 5
 echo "dump: $(dump | head -2 | tr '\n' ' ')"
 if dump | grep -q "service=false"; then pass "accessibility is really off"; else fail "accessibility still on"; fi
 adb shell am force-stop $T; adb logcat -c
@@ -190,6 +191,7 @@ fi
 
 if [ -n "${WU:-}" ]; then
   echo "=============== 6) الإضافة داخل ملف العمل عبر الروت (نفس أمر التطبيق)"
+  adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
   adb shell am force-stop --user "$WU" $T
   adb shell am start --user "$WU" -n $T/.MainActivity; sleep 5
   R1=$(adb shell "am broadcast --user $WU -a com.autotap4.LSP_REQUEST -p $T --receiver-foreground --es op ping" | tr -d '\r')
