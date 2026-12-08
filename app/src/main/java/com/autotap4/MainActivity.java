@@ -38,7 +38,7 @@ import java.util.TreeMap;
 public class MainActivity extends Activity {
 
     private static final int NUM = InputType.TYPE_CLASS_NUMBER, TXT = InputType.TYPE_CLASS_TEXT;
-    private static final String VERSION = "4.1";
+    private static final String VERSION = "4.2";
 
     private SharedPreferences p;
     private float dp;
@@ -65,6 +65,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         p = Prefs.get(this);
+        if (work() && !p.contains("lsposed")) {
+            // داخل ملف العمل ما فيه إمكانية وصول أصلاً، فوضع LSPosed هو الطريق
+            p.edit().putBoolean("lsposed", true).commit();
+        }
         dp = getResources().getDisplayMetrics().density;
         setTitle("ضغطة مجدولة " + VERSION);
         setContentView(ui());
@@ -183,6 +187,10 @@ public class MainActivity extends Activity {
         logView.setTypeface(Typeface.MONOSPACE);
         logView.setTextIsSelectable(true);
         return sv;
+    }
+
+    private static boolean work() {
+        return android.os.Process.myUserHandle().hashCode() != 0;
     }
 
     private int px(float v) {
@@ -340,7 +348,8 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean lsp = p.getBoolean("lsposed", false);
         service.setText(TapService.on() ? "✅ خدمة الضغط شغالة"
-                : lsp ? "ℹ️ بدون إمكانية الوصول: يشتغل بإضافة LSPosed (افحصها من الإعدادات المتقدمة)"
+                : lsp ? (work() ? "💼 نسخة ملف العمل: تشتغل بإضافة LSPosed (افحصها من الإعدادات المتقدمة)"
+                : "ℹ️ بدون إمكانية الوصول: يشتغل بإضافة LSPosed (افحصها من الإعدادات المتقدمة)")
                 : "❌ خدمة الضغط مو مفعّلة: فعّلها من إعدادات إمكانية الوصول، أو فعّل وضع LSPosed من الإعدادات المتقدمة");
         service.setTextColor(TapService.on() ? 0xFF2E7D32 : lsp ? 0xFF1565C0 : 0xFFC62828);
         long next = p.getLong("next", 0);
@@ -362,11 +371,60 @@ public class MainActivity extends Activity {
 
     private void enableByRoot() {
         toast("أطلب الروت...");
+        final boolean work = android.os.Process.myUserHandle().hashCode() != 0;
         new Thread(() -> {
-            String msg = Root.enableService(this) ? "تم، الخدمة بتشتغل خلال ثواني" : "ما انعطى الروت. فعّل الخدمة من الإعدادات بيدك";
+            String msg = Root.enableService(this)
+                    ? (work ? "تم إعطاء الأذونات لنسخة ملف العمل. خدمة إمكانية الوصول ما تشتغل هنا، استخدم وضع LSPosed"
+                    : "تم، الخدمة بتشتغل خلال ثواني")
+                    : "ما انعطى الروت" + (work ? " لملف العمل. في Magisk: الإعدادات ← وضع تعدد المستخدمين ← «بإدارة المالك»"
+                    : ". فعّل الخدمة من الإعدادات بيدك");
             Prefs.log(this, msg);
             runOnUiThread(() -> toast(msg));
         }).start();
+    }
+
+    /** ما فيه إذن رسم فوق التطبيقات: نعطيه طرق ثانية بدل ما يوقف. */
+    private void noOverlay(final int slot) {
+        new AlertDialog.Builder(this)
+                .setTitle("يحتاج إذن «الرسم فوق التطبيقات»")
+                .setMessage("أداة تحديد المكان ترسم طبقة فوق التطبيق، فتحتاج هذا الإذن.\n\n"
+                        + "وإذا ما تبي الإذن: اكتب نص الزر بدل المكان، أو اضغط «فحص (بدون ضغط)» "
+                        + "وخذ الإحداثيات من السجل واكتبها يدوياً.")
+                .setPositiveButton("افتح إعدادات الإذن", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        toast("ما قدرت أفتح الإعدادات: " + e.getMessage());
+                    }
+                })
+                .setNeutralButton("اكتب الإحداثيات", (d, w) -> manualPoint(slot))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** إدخال مكان الضغطة بالأرقام، بدون أي إذن. */
+    private void manualPoint(final int slot) {
+        final EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint("مثال: 540,1200");
+        e.setText(p.getString("point" + Prefs.sfx(slot), ""));
+        new AlertDialog.Builder(this)
+                .setTitle("مكان الضغطة (x,y)")
+                .setMessage("اكتب الإحداثيات مثل ما طلعت في السجل بعد «فحص (بدون ضغط)»")
+                .setView(e)
+                .setPositiveButton("حفظ", (d, w) -> {
+                    int[] xy = Prefs.point(e.getText().toString());
+                    if (xy == null) {
+                        toast("اكتبها كذا: 540,1200");
+                        return;
+                    }
+                    p.edit().putString("point" + Prefs.sfx(slot), xy[0] + "," + xy[1]).commit();
+                    Prefs.log(this, "انحفظ مكان الضغطة يدوياً: " + xy[0] + "," + xy[1]);
+                    refresh();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void checkLsposed() {
@@ -434,7 +492,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!Marks.allowed(this)) {
-            toast("يحتاج إذن «الرسم فوق التطبيقات»، اضغط «فعّل بالروت» أو اعطه من إعدادات التطبيق");
+            noOverlay(s);
             return;
         }
         toast("روح للصفحة اللي فيها الزر، بعد 7 ثواني تطلع طبقة تلمس فيها مكانه");
@@ -482,7 +540,10 @@ public class MainActivity extends Activity {
         StringBuilder r = new StringBuilder("ضغطة مجدولة " + VERSION + "\n");
         r.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(") ")
                 .append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
-        r.append("service=").append(TapService.on());
+        r.append("user=").append(android.os.Process.myUserHandle().hashCode())
+                .append(work() ? " (ملف العمل)" : " (الملف الأساسي)");
+        r.append(" overlay=").append(Marks.allowed(this));
+        r.append(" service=").append(TapService.on());
         if (Build.VERSION.SDK_INT >= 31) {
             r.append(" exactAlarm=").append(((AlarmManager) getSystemService(Context.ALARM_SERVICE)).canScheduleExactAlarms());
         }

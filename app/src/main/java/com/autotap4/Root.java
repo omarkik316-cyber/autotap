@@ -25,16 +25,25 @@ final class Root {
 
     /** يفعّل خدمة الضغط بالروت (لو الجوال طفاها). يرجع true إذا الروت اشتغل. */
     static boolean enableService(android.content.Context ctx) {
-        String me = ctx.getPackageName() + "/" + TapService.class.getName();
-        String out = run("cur=$(settings get secure enabled_accessibility_services)\n"
-                + "case \"$cur\" in *" + me + "*) ;; null|\"\") settings put secure enabled_accessibility_services " + me + ";; "
-                + "*) settings put secure enabled_accessibility_services \"$cur:" + me + "\";; esac\n"
-                + "settings put secure accessibility_enabled 1\n"
-                + "appops set " + ctx.getPackageName() + " SCHEDULE_EXACT_ALARM allow 2>/dev/null\n"
-                + "appops set " + ctx.getPackageName() + " SYSTEM_ALERT_WINDOW allow 2>/dev/null\n"
-                + "dumpsys deviceidle whitelist +" + ctx.getPackageName() + " >/dev/null 2>&1\n"
-                + "id", 20000);
-        return out.contains("uid=0");
+        String pkg = ctx.getPackageName();
+        // الأوامر لازم تتوجّه لنفس الملف اللي فيه التطبيق (الأساسي أو العمل)، وإلا تروح للملف الأساسي
+        int u = android.os.Process.myUserHandle().hashCode();
+        String su = u == 0 ? "" : "--user " + u + " ";
+        String me = pkg + "/" + TapService.class.getName();
+        StringBuilder sh = new StringBuilder();
+        if (u == 0) {
+            // خدمة إمكانية الوصول ما تشتغل إلا في الملف الأساسي
+            sh.append("cur=$(settings get secure enabled_accessibility_services)\n")
+                    .append("case \"$cur\" in *").append(me).append("*) ;; null|\"\") settings put secure enabled_accessibility_services ").append(me).append(";; ")
+                    .append("*) settings put secure enabled_accessibility_services \"$cur:").append(me).append("\";; esac\n")
+                    .append("settings put secure accessibility_enabled 1\n");
+        }
+        sh.append("appops set ").append(su).append(pkg).append(" SCHEDULE_EXACT_ALARM allow 2>/dev/null\n")
+                .append("appops set ").append(su).append(pkg).append(" SYSTEM_ALERT_WINDOW allow 2>/dev/null\n")
+                .append("pm grant ").append(su).append(pkg).append(" android.permission.SYSTEM_ALERT_WINDOW 2>/dev/null\n")
+                .append("dumpsys deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1\n")
+                .append("id");
+        return run(sh.toString(), 20000).contains("uid=0");
     }
 
     static String run(String script, long timeoutMs) {
