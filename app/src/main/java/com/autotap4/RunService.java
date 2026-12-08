@@ -115,6 +115,13 @@ public class RunService extends Service {
 
     private Runner.Result execute(int slot, boolean check) {
         TapService s = TapService.instance;
+        if (s == null && Root.available()) {
+            // بعض الجوالات تطفي خدمة إمكانية الوصول لحالها، نرجّعها بالروت
+            Prefs.log(this, "خدمة الضغط مطفية، أشغّلها بالروت");
+            Root.enableService(this);
+            for (int i = 0; i < 100 && TapService.instance == null; i++) SystemClock.sleep(100);
+            s = TapService.instance;
+        }
         if (s == null) {
             throw new IllegalStateException("خدمة الضغط مو شغالة. فعّلها من إعدادات إمكانية الوصول (أو زر «فعّل بالروت»)");
         }

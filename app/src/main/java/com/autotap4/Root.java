@@ -23,6 +23,19 @@ final class Root {
         return a;
     }
 
+    /** يفعّل خدمة الضغط بالروت (لو الجوال طفاها). يرجع true إذا الروت اشتغل. */
+    static boolean enableService(android.content.Context ctx) {
+        String me = ctx.getPackageName() + "/" + TapService.class.getName();
+        String out = run("cur=$(settings get secure enabled_accessibility_services)\n"
+                + "case \"$cur\" in *" + me + "*) ;; null|\"\") settings put secure enabled_accessibility_services " + me + ";; "
+                + "*) settings put secure enabled_accessibility_services \"$cur:" + me + "\";; esac\n"
+                + "settings put secure accessibility_enabled 1\n"
+                + "appops set " + ctx.getPackageName() + " SCHEDULE_EXACT_ALARM allow 2>/dev/null\n"
+                + "dumpsys deviceidle whitelist +" + ctx.getPackageName() + " >/dev/null 2>&1\n"
+                + "id", 20000);
+        return out.contains("uid=0");
+    }
+
     static String run(String script, long timeoutMs) {
         Process p = null;
         try {

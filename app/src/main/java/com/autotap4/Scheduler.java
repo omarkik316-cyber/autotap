@@ -110,6 +110,21 @@ final class Scheduler {
         @Override
         public void onReceive(Context ctx, Intent i) {
             if (Prefs.get(ctx).getBoolean("armed", false)) schedule(ctx, true);
+            if (!TapService.on()) {
+                // بعد إعادة التشغيل: إذا الجوال طفى الخدمة، نرجّعها بالروت (لو موجود)
+                final PendingResult pr = goAsync();
+                final Context app = ctx.getApplicationContext();
+                new Thread(() -> {
+                    try {
+                        android.os.SystemClock.sleep(8000);
+                        if (!TapService.on() && Root.available() && Root.enableService(app)) {
+                            Prefs.log(app, "رجّعت تشغيل خدمة الضغط بعد إعادة التشغيل");
+                        }
+                    } finally {
+                        pr.finish();
+                    }
+                }).start();
+            }
         }
     }
 }

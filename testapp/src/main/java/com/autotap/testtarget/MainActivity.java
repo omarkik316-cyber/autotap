@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(40, 300, 40, 40);
+        root.setPadding(20, 40, 20, 20);
         TextView title = new TextView(this);
         title.setText("تطبيق التجربة");
         title.setTextSize(22);
@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
         final Button btn = new Button(this);
         btn.setText("تسجيل الحضور");
         btn.setEnabled(false); // كأنه يحمّل
-        root.addView(btn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 220));
+        root.addView(btn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 130));
         root.addView(result);
         // زر «الخروج»: عنصر ما يستقبل إلا اللمس (مثل تطبيقات React Native)، ورسالة النجاح تنبيه مؤقت (Toast)
         final TextView out = new TextView(this);
@@ -46,8 +46,8 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 220);
-        lp.topMargin = 120;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 130);
+        lp.topMargin = 40;
         root.addView(out, lp);
         setContentView(root);
         final int user = Process.myUserHandle().hashCode();

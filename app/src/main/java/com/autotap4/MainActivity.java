@@ -356,16 +356,8 @@ public class MainActivity extends Activity {
 
     private void enableByRoot() {
         toast("أطلب الروت...");
-        final String me = getPackageName() + "/" + TapService.class.getName();
         new Thread(() -> {
-            String out = Root.run("cur=$(settings get secure enabled_accessibility_services)\n"
-                    + "case \"$cur\" in *" + me + "*) ;; null|\"\") settings put secure enabled_accessibility_services " + me + ";; "
-                    + "*) settings put secure enabled_accessibility_services \"$cur:" + me + "\";; esac\n"
-                    + "settings put secure accessibility_enabled 1\n"
-                    + "appops set " + getPackageName() + " SCHEDULE_EXACT_ALARM allow 2>/dev/null\n"
-                    + "dumpsys deviceidle whitelist +" + getPackageName() + " >/dev/null 2>&1\n"
-                    + "id", 20000);
-            String msg = out.contains("uid=0") ? "تم، الخدمة بتشتغل خلال ثواني" : "ما انعطى الروت. فعّل الخدمة من الإعدادات بيدك";
+            String msg = Root.enableService(this) ? "تم، الخدمة بتشتغل خلال ثواني" : "ما انعطى الروت. فعّل الخدمة من الإعدادات بيدك";
             Prefs.log(this, msg);
             runOnUiThread(() -> toast(msg));
         }).start();
