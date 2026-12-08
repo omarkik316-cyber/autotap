@@ -12,6 +12,19 @@ fail() { echo "❌ FAIL: $*"; FAILS=$((FAILS + 1)); }
 
 cfg() { adb shell "am broadcast -n $PKG/.ConfigReceiver $*"; }
 dump() { adb shell "am broadcast -n $PKG/.ConfigReceiver --ez dump true"; }
+# نفس الشي بس داخل ملف العمل
+cfgu() { local u=$1; shift; adb shell "am broadcast --user $u -n $PKG/.ConfigReceiver $*"; }
+dumpu() { adb shell "am broadcast --user $1 -n $PKG/.ConfigReceiver --ez dump true"; }
+wait_doneu() {
+  local u=$1 limit=${2:-120} out=""
+  sleep 3
+  for i in $(seq 1 "$limit"); do
+    out=$(dumpu "$u")
+    if echo "$out" | grep -q "running=false" && echo "$out" | grep -qE "✅|❌|☑️|🔍|ℹ️"; then break; fi
+    sleep 1
+  done
+  echo "$out"
+}
 # ينتظر لين يخلص التشغيل ويطبع السجل
 wait_done() {
   local limit=${1:-120} out=""
@@ -205,6 +218,45 @@ if [ -n "${WU:-}" ]; then
   else
     fail "module over root in work profile"
   fi
+fi
+
+if [ -n "${WU:-}" ]; then
+  echo "=============== 7) «ضغطة مجدولة» نفسه داخل ملف العمل، بدون إمكانية وصول (حالة Shelter)"
+  adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; adb shell input keyevent KEYCODE_HOME
+  adb shell settings delete secure enabled_accessibility_services
+  adb shell settings delete secure accessibility_enabled
+  sleep 4
+  adb shell pm install-existing --user "$WU" $PKG
+  adb shell appops set --user "$WU" $PKG SYSTEM_ALERT_WINDOW allow 2>/dev/null
+  sleep 2
+  echo "dump(user $WU): $(dumpu "$WU" | tr '\n' ' ' | head -c 200)"
+  adb shell am force-stop --user "$WU" $T; adb logcat -c
+  # l:user=-1 يعني التطبيق المستهدف في نفس ملف «ضغطة مجدولة»
+  cfgu "$WU" "--esa set '$BASE,b:lsposed=true,l:user=-1' --ez clearLog true"
+  cfgu "$WU" "--ez run true --ei slot 0"
+  OUT=$(wait_doneu "$WU" 120); echo "$OUT"
+  if echo "$OUT" | grep -q "✅" && echo "$OUT" | grep -q "بدون إمكانية الوصول" && [ "$(clicks "$WU")" = "1" ]; then
+    pass "app inside work profile, module only, no accessibility"
+  else
+    fail "app inside work profile (clicks user$WU=$(clicks "$WU"))"
+  fi
+
+  echo "=============== 8) نفس الشي بموعد مجدول والشاشة مطفية (داخل ملف العمل)"
+  adb shell am force-stop --user "$WU" $T; adb logcat -c
+  NOW=$(adb shell date +%s | tr -d '\r'); AT=$((NOW + 70))
+  HH=$(adb shell date -d @$AT +%H | tr -d '\r'); MM=$(adb shell date -d @$AT +%M | tr -d '\r'); SS=$(adb shell date -d @$AT +%S | tr -d '\r')
+  cfgu "$WU" "--esa set '$BASE,b:lsposed=true,l:user=-1,b:daily=true,i:hour=$((10#$HH)),i:minute=$((10#$MM)),i:second=$((10#$SS))' --ez clearLog true --ez schedule true"
+  adb shell input keyevent KEYCODE_HOME
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 85
+  OUT=$(wait_doneu "$WU" 120); echo "$OUT"
+  if echo "$OUT" | grep -q "حان موعد" && echo "$OUT" | grep -q "✅" && [ "$(clicks "$WU")" = "1" ]; then
+    pass "scheduled inside work profile with screen off, module only"
+  else
+    fail "scheduled inside work profile (clicks=$(clicks "$WU"))"
+  fi
+  cfgu "$WU" "--esa set 'b:armed=false'"
+  adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
 fi
 
 echo "=============== معلومة: هل تشتغل خدمة إمكانية الوصول داخل ملف العمل؟"
