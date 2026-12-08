@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir -p /tmp/out
           # الـ APK ينشر بس إذا نجحت كل الاختبارات، والصور دايماً
-          if [ "${{ steps.e2e.outcome }}" = "success" ]; then cp app/build/outputs/apk/release/app-release.apk /tmp/out/AutoTap-4.0.apk; fi
+          if [ "${{ steps.e2e.outcome }}" = "success" ]; then cp app/build/outputs/apk/release/app-release.apk /tmp/out/AutoTap-4.1.apk; fi
           echo "e2e=${{ steps.e2e.outcome }} sha=${GITHUB_SHA::7}" > /tmp/out/STATUS.txt
           cp ci-out/*.png /tmp/out/ 2>/dev/null || true
           cd /tmp/out

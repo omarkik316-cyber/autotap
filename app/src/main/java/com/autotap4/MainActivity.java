@@ -38,7 +38,7 @@ import java.util.TreeMap;
 public class MainActivity extends Activity {
 
     private static final int NUM = InputType.TYPE_CLASS_NUMBER, TXT = InputType.TYPE_CLASS_TEXT;
-    private static final String VERSION = "4.0";
+    private static final String VERSION = "4.1";
 
     private SharedPreferences p;
     private float dp;
