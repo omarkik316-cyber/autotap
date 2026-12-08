@@ -21,6 +21,9 @@ final class UiTree {
         String id = "";
         boolean enabled = true;
         boolean clickable = false;
+        boolean longClickable = false;
+        boolean checkable = false;
+        String cls = "";
         int l, t, r, b;
         N parent;
 
@@ -61,6 +64,9 @@ final class UiTree {
             n.id = el.getAttribute("resource-id");
             n.enabled = !"false".equals(el.getAttribute("enabled"));
             n.clickable = "true".equals(el.getAttribute("clickable"));
+            n.longClickable = "true".equals(el.getAttribute("long-clickable"));
+            n.checkable = "true".equals(el.getAttribute("checkable"));
+            n.cls = el.getAttribute("class");
             String[] p = el.getAttribute("bounds").split("[^0-9-]+");
             if (p.length >= 5) {
                 try {

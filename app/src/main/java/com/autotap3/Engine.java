@@ -18,6 +18,9 @@ final class Engine {
         /** يرسم علامة على الشاشة عند النقطة. */
         void mark(int x, int y, String label, long showMs);
 
+        /** لمسة تنبيه على مكان فاضي، عشان التطبيق يستقبل اللمس قبل الضغطة الحقيقية. */
+        void prime(int x, int y);
+
         /** يشيل كل العلامات (قبل أي ضغطة عشان ما تغطي على الزر). */
         void clearMarks();
 
@@ -46,6 +49,7 @@ final class Engine {
         int[] point;        // x,y حددها المستخدم بنفسه، أو null
         int pointDelay = 3; // انتظار بعد ظهور التطبيق قبل الضغط على النقطة (إذا ما فيه نص زر)
         int preTapDelay = 1; // انتظار بعد ما يجهز الزر وقبل أول ضغطة
+        boolean primeTap = true; // لمسة تنبيه على مكان فاضي قبل الضغطة
         boolean checkOnly;
     }
 
@@ -171,6 +175,51 @@ final class Engine {
         return sb.length() == 0 ? "الشاشة ما فيها أي نص مقروء (ممكن الزر صورة)" : "النصوص الظاهرة:" + sb;
     }
 
+    /** مكان فاضي داخل التطبيق ما عليه أي شي ينضغط، للمسة التنبيه. null إذا ما فيه. */
+    static int[] blankPoint(UiTree tree, String pkg) {
+        int l = Integer.MAX_VALUE, t = Integer.MAX_VALUE, r = 0, b = 0;
+        for (UiTree.N n : tree.nodes) {
+            if (!pkg.equals(n.pkg) || !n.hasBounds()) continue;
+            l = Math.min(l, n.l);
+            t = Math.min(t, n.t);
+            r = Math.max(r, n.r);
+            b = Math.max(b, n.b);
+        }
+        if (r <= l || b <= t) return null;
+        double[] fy = {0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.8};
+        double[] fx = {0.5, 0.15, 0.85};
+        for (double yy : fy) {
+            for (double xx : fx) {
+                int x = l + (int) ((r - l) * xx), y = t + (int) ((b - t) * yy);
+                boolean bad = false;
+                for (UiTree.N n : tree.nodes) {
+                    if (!n.hasBounds() || x < n.l || x >= n.r || y < n.t || y >= n.b) continue;
+                    if (n.clickable || n.longClickable || n.checkable
+                            || n.cls.contains("EditText") || n.cls.contains("WebView")) {
+                        bad = true;
+                        break;
+                    }
+                }
+                if (!bad) return new int[]{x, y};
+            }
+        }
+        return null;
+    }
+
+    /** يسوي لمسة التنبيه إذا لقى مكان فاضي. يرجع true إذا سواها. */
+    private static boolean primeTouch(Device d, Config c, UiTree tree) {
+        if (!c.primeTap || tree == null || !tree.ok) return false;
+        int[] bp = blankPoint(tree, c.pkg);
+        if (bp == null) {
+            d.log("ما لقيت مكان فاضي آمن للمسة التنبيه، كملت بدونها");
+            return false;
+        }
+        d.log("لمسة تنبيه على مكان فاضي في التطبيق عند " + bp[0] + "," + bp[1]);
+        d.prime(bp[0], bp[1]);
+        d.sleep(1000);
+        return true;
+    }
+
     private static boolean near(Target a, Target b) {
         return Math.abs(a.x - b.x) <= 8 && Math.abs(a.y - b.y) <= 8;
     }
@@ -289,6 +338,18 @@ final class Engine {
             }
         }
 
+        if (primeTouch(d, c, f.tree)) {
+            UiTree tr = UiTree.parse(d.dumpUi());
+            if (tr.ok) {
+                if (shows(tr, c)) {
+                    d.log("رسالة النجاح ظاهرة بعد لمسة التنبيه، ما ضغطت");
+                    return Result.SUCCESS_ALREADY_VISIBLE;
+                }
+                Target nt = pick(candidates(tr, c, true), c.which);
+                if (nt != null) t = nt;
+            }
+        }
+
         for (int attempt = 1; attempt <= tries; attempt++) {
             int x = c.point != null ? c.point[0] : t.x;
             int y = c.point != null ? c.point[1] : t.y;
@@ -392,6 +453,10 @@ final class Engine {
         if (now.ok && shows(now, c)) {
             d.log("رسالة النجاح ظاهرة قبل الضغط، فما ينفع أتأكد منها. ما ضغطت");
             return Result.SUCCESS_ALREADY_VISIBLE;
+        }
+        if (primeTouch(d, c, now)) {
+            UiTree again = UiTree.parse(d.dumpUi());
+            if (again.ok) now = again;
         }
         Set<String> before = now.ok ? labels(now, c.pkg) : new LinkedHashSet<String>();
         Set<String> fresh = new LinkedHashSet<>();

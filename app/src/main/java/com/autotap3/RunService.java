@@ -145,6 +145,7 @@ public class RunService extends Service {
         if (cn == null) throw new IllegalStateException("التطبيق المختار غير موجود");
 
         SharedPreferences p = Store.prefs(this);
+        resetTouch(check);
         wakeAndUnlock();
         StringBuilder sh = new StringBuilder();
         if (p.getBoolean("restart", true)) {
@@ -169,6 +170,19 @@ public class RunService extends Service {
             Store.log(this, "أغلقت التطبيق");
         }
         return r;
+    }
+
+    /**
+     * تصفير اللمس: يطفي الشاشة ويشغلها. هذا يلغي أي لمسة عالقة في أندرويد ويعيد تهيئة شاشة اللمس،
+     * مثل إعادة تشغيل الجوال بس أسرع. (الجوال يضبط مرة وحدة بعد إعادة التشغيل، فهذا يسوي نفس الأثر.)
+     */
+    private void resetTouch(boolean check) {
+        if (check || !Store.prefs(this).getBoolean("resetTouch", true)) return;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean on = pm.isInteractive();
+        Root.run("input touchscreen motionevent CANCEL 0 0 2>/dev/null\n"
+                + (on ? "input keyevent KEYCODE_SLEEP\nsleep 1.5\n" : ""), 15000);
+        Store.log(this, "صفّرت اللمس قبل فتح التطبيق" + (on ? " (طفيت الشاشة ثانية وبرجعها)" : ""));
     }
 
     /** يصحّي الشاشة ويفتح قفل السحب، ويتأكد إنه انفتح فعلاً. */
@@ -285,6 +299,14 @@ public class RunService extends Service {
                 how += " (ما مشت، استخدمت input tap)";
             }
             Store.log(RunService.this, "طريقة الضغطة: " + how);
+        }
+
+        @Override
+        public void prime(int x, int y) {
+            checkCancel();
+            // يلغي أي لمسة عالقة، وبعدها لمسة خفيفة على مكان فاضي عشان اللمس يدخل التطبيق
+            Root.run("input touchscreen motionevent CANCEL " + x + " " + y + " 2>/dev/null\n"
+                    + "input touchscreen tap " + x + " " + y, 15000);
         }
 
         @Override
