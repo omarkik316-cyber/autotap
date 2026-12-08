@@ -142,7 +142,24 @@ public class RunService extends Service {
                         | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
                 .putExtra("pkg", c.pkg)
                 .putExtra("user", user));
-        return Runner.run(s.ui(this), c);
+        final String pkg = c.pkg;
+        return Runner.run(s.ui(this, () -> relaunch(pkg, user)), c);
+    }
+
+    /** يفتح التطبيق مرة ثانية مباشرة من الخدمة، وإذا ما قدر بالروت. */
+    private void relaunch(String pkg, long user) {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km.isKeyguardLocked()) unlock(TapService.instance);
+        try {
+            if (Apps.launch(this, pkg, user)) return;
+        } catch (Exception e) {
+            Prefs.log(this, "ما قدرت أفتحه من الخدمة: " + e.getMessage());
+        }
+        if (Root.available()) {
+            int u = Apps.userId(this, user);
+            Root.run("am start --user " + u + " -n \"$(cmd package resolve-activity --brief --user " + u
+                    + " -c android.intent.category.LAUNCHER '" + pkg + "' | tail -n 1)\"", 15000);
+        }
     }
 
     /** يتأكد إن الشاشة شغالة وقفل السحب مفتوح. */

@@ -36,6 +36,9 @@ final class Runner {
         long now();
 
         void sleep(long ms);
+
+        /** يفتح التطبيق مرة ثانية إذا ما ظهر. */
+        void launchAgain();
     }
 
     static final class Btn {
@@ -93,13 +96,20 @@ final class Runner {
         boolean hasSuccess = !Norm.norm(c.success).isEmpty();
         long end = ui.now() + c.waitApp * 1000L;
 
-        // ١) ينتظر التطبيق يظهر
-        int seen = 0;
+        // ١) ينتظر التطبيق يظهر، وإذا ما ظهر يحاول يفتحه مرة ثانية
+        int seen = 0, relaunched = 0;
+        long nextRelaunch = ui.now() + 8000;
         while (true) {
             if (ui.appShown(c.pkg)) {
                 if (++seen >= 2) break;
             } else {
                 seen = 0;
+                if (ui.now() >= nextRelaunch && relaunched < 3) {
+                    relaunched++;
+                    ui.log("التطبيق ما ظهر، أفتحه مرة ثانية (" + relaunched + ")");
+                    ui.launchAgain();
+                    nextRelaunch = ui.now() + 8000;
+                }
             }
             if (ui.now() >= end) {
                 ui.log("التطبيق ما ظهر خلال " + c.waitApp + " ثانية. الظاهر: " + ui.foreground());

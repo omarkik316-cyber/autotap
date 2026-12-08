@@ -26,6 +26,8 @@ public class UnlockActivity extends Activity {
                     | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         }
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        // إذا ما جا رد فتح القفل (يصير لما ينطلب مرتين ورا بعض)، نفتح التطبيق على أي حال
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::openTarget, 1500);
         if (Build.VERSION.SDK_INT >= 26 && km.isKeyguardLocked()) {
             km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
                 @Override

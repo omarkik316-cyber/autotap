@@ -47,6 +47,16 @@ cfg "--ez run true --ei slot 0"
 OUT=$(wait_done 90); echo "$OUT"
 if echo "$OUT" | grep -q "✅" && [ "$(clicks 0)" = "1" ]; then pass "text mode (clicks=$(clicks 0))"; else fail "text mode (clicks=$(clicks 0) done=$(done_msgs 0))"; fi
 
+echo "=============== 1ب) نفس الضغطة ٥ مرات ورا بعض (كان يضبط مرة ويخرب عشر)"
+OKS=0
+for k in 1 2 3 4 5; do
+  adb shell am force-stop $T; adb logcat -c
+  cfg "--ez clearLog true --ez run true --ei slot 0"
+  OUT=$(wait_done 90)
+  if echo "$OUT" | grep -q "✅" && [ "$(clicks 0)" = "1" ]; then OKS=$((OKS + 1)); else echo "$OUT"; fi
+done
+if [ "$OKS" = "5" ]; then pass "5 runs in a row"; else fail "repeat: only $OKS of 5"; fi
+
 echo "=============== 2) فحص بدون ضغط ثم الضغط على مكان محدد"
 adb shell am force-stop $T; adb logcat -c
 cfg "--ez clearLog true --ez run true --ei slot 0 --ez check true"
@@ -55,7 +65,8 @@ XY=$(echo "$OUT" | grep -o 'بضغط عند [0-9]*,[0-9]*' | head -1 | grep -o '
 if [ -n "$XY" ] && [ "$(clicks 0)" = "0" ]; then pass "check mode found button at $XY without clicking"; else fail "check mode (xy=$XY clicks=$(clicks 0))"; fi
 if [ -n "$XY" ]; then
   adb shell am force-stop $T; adb logcat -c
-  cfg "--esa set 's:button=,s:point=$XY' --ez clearLog true"
+  XYE=$(echo "$XY" | sed 's/,/\\,/')   # الفاصلة لازم تنكتب \, داخل --esa
+  cfg "--esa set 's:button=,s:point=$XYE' --ez clearLog true"
   cfg "--ez run true --ei slot 0"
   OUT=$(wait_done 90); echo "$OUT"
   if echo "$OUT" | grep -q "✅" && [ "$(clicks 0)" = "1" ]; then pass "point mode"; else fail "point mode (clicks=$(clicks 0))"; fi
@@ -95,6 +106,20 @@ else
   cfg "--ez run true --ei slot 0"
   OUT=$(wait_done 90); echo "$OUT"
   if echo "$OUT" | grep -q "✅" && [ "$(clicks "$WU")" = "1" ]; then pass "work profile target (clicks in user $WU)"; else fail "work profile (clicks user$WU=$(clicks "$WU") user0=$(clicks 0))"; fi
+fi
+
+if [ -n "${WU:-}" ]; then
+  echo "=============== 5) موعد والشاشة مطفية والتطبيق في ملف العمل (نفس جوالك)"
+  adb shell am force-stop --user "$WU" $T; adb logcat -c
+  NOW=$(adb shell date +%s | tr -d '\r'); AT=$((NOW + 70))
+  HH=$(adb shell date -d @$AT +%H | tr -d '\r'); MM=$(adb shell date -d @$AT +%M | tr -d '\r'); SS=$(adb shell date -d @$AT +%S | tr -d '\r')
+  cfg "--esa set '$BASE,l:user=$SER,b:daily=true,i:hour=$((10#$HH)),i:minute=$((10#$MM)),i:second=$((10#$SS))' --ez clearLog true --ez schedule true"
+  adb shell input keyevent KEYCODE_HOME
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 85
+  OUT=$(wait_done 90); echo "$OUT"
+  if echo "$OUT" | grep -q "حان موعد" && echo "$OUT" | grep -q "✅" && [ "$(clicks "$WU")" = "1" ]; then pass "scheduled + screen off + work profile"; else fail "scheduled work profile (clicks=$(clicks "$WU"))"; fi
+  cfg "--esa set 'b:armed=false'"
 fi
 
 echo "=============== النتيجة: $FAILS فشل"

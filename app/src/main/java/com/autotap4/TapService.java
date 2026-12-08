@@ -405,7 +405,7 @@ public class TapService extends AccessibilityService {
     // ---------------------------------------------------------------- واجهة التشغيل
 
     /** يربط خطوات التشغيل بالخدمة. */
-    Runner.Ui ui(final Context logCtx) {
+    Runner.Ui ui(final Context logCtx, final Runnable relaunch) {
         return new Runner.Ui() {
             public boolean appShown(String pkg) {
                 return TapService.this.appShown(pkg);
@@ -450,6 +450,10 @@ public class TapService extends AccessibilityService {
             public void sleep(long ms) {
                 SystemClock.sleep(ms);
                 if (RunService.cancelled) throw new RunService.Cancelled();
+            }
+
+            public void launchAgain() {
+                relaunch.run();
             }
         };
     }
