@@ -101,7 +101,8 @@ final class PointPicker extends View {
                 Toast.makeText(getContext(), "تم الإلغاء", Toast.LENGTH_LONG).show();
             } else {
                 String v = (int) rx + "," + (int) ry;
-                Store.prefs(getContext()).edit().putString(key, v).commit();
+                // مكان جديد يلغي اللمسة المسجلة القديمة (كانت على المكان القديم)
+                Store.prefs(getContext()).edit().putString(key, v).remove(key.replace("point", "rec")).commit();
                 Store.log(getContext(), "انحفظ مكان الضغطة: " + v);
                 Toast.makeText(getContext(), "انحفظ المكان " + v + "، ارجع لتطبيق الضغطة", Toast.LENGTH_LONG).show();
             }

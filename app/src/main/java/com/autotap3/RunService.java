@@ -133,6 +133,7 @@ public class RunService extends Service {
         }
         targetPkg = c.pkg;
         lspWarned = false;
+        currentRec = check ? null : Touch.Rec.decode(Store.prefs(this).getString("rec" + Store.sfx(slot), ""));
         if (!Root.isRoot()) {
             throw new IllegalStateException(Root.user() != 0
                     ? "ما فيه صلاحية روت لملف العمل. في Magisk: الإعدادات ← وضع تعدد المستخدمين ← «بإدارة المالك»"
@@ -224,6 +225,7 @@ public class RunService extends Service {
     }
 
     private volatile String targetPkg = "";
+    private volatile Touch.Rec currentRec;
     private volatile boolean lspWarned;
 
     private void checkCancel() {
@@ -241,6 +243,15 @@ public class RunService extends Service {
         @Override
         public void tap(int x, int y, int attempt) {
             checkCancel();
+            Touch.Rec rec = currentRec;
+            if (rec != null && attempt <= 2) {
+                // محاكي اللمس: نرجّع لمسة إصبعك المسجلة لشاشة اللمس نفسها
+                if (Touch.replay(RunService.this, rec)) {
+                    Store.log(RunService.this, "طريقة الضغطة: لمستك المسجلة (من شاشة اللمس نفسها) عند " + rec.x + "," + rec.y);
+                    return;
+                }
+                Store.log(RunService.this, "ما قدرت أعيد لمستك المسجلة على " + rec.dev + "، أجرب طريقة ثانية");
+            }
             // كل محاولة بطريقة مختلفة، عشان لو التطبيق ما يقبل طريقة يجرب غيرها
             if (Store.prefs(RunService.this).getBoolean("lsposed", false) && attempt <= 2) {
                 // 1: لمسة إصبع من داخل التطبيق، 2: تنفيذ أمر الزر مباشرة (performClick) بدون لمس

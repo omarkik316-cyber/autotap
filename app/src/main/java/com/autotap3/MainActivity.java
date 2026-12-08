@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private final EditText[] second = new EditText[2];
     private final TextView[] regionText = new TextView[2];
     private final TextView[] pointText = new TextView[2];
+    private final TextView[] recText = new TextView[2];
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -77,7 +78,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         p = Store.prefs(this);
         dp = getResources().getDisplayMetrics().density;
-        setTitle("ضغطة مجدولة 3.5");
+        setTitle("ضغطة مجدولة 3.6");
         setContentView(buildUi());
         load();
         RunService.channels(this);
@@ -140,7 +141,14 @@ public class MainActivity extends Activity {
             LinearLayout r0 = hbox(box);
             button(r0, "حدد مكان الضغطة بنفسك", v -> pickPoint(slot));
             button(r0, "امسح المكان", v -> {
-                p.edit().remove("point" + Store.sfx(slot)).apply();
+                p.edit().remove("point" + Store.sfx(slot)).remove("rec" + Store.sfx(slot)).apply();
+                updatePointText(slot);
+            });
+            recText[s] = text(box, "", 14, true);
+            LinearLayout rr = hbox(box);
+            button(rr, "سجّل لمستك (محاكي لمس)", v -> pickRecord(slot));
+            button(rr, "امسح التسجيل", v -> {
+                p.edit().remove("rec" + Store.sfx(slot)).apply();
                 updatePointText(slot);
             });
             button[s] = field(box, "نص الزر (اختياري إذا حددت مكان الضغطة)", TXT);
@@ -379,9 +387,14 @@ public class MainActivity extends Activity {
     private void updatePointText(int s) {
         String r = p.getString("point" + Store.sfx(s), "");
         pointText[s].setText(r.isEmpty() ? "مكان الضغطة: يدوّر على الزر بالنص" : "📍 مكان الضغطة: " + r + " (حددته بنفسك)");
+        Touch.Rec rec = Touch.Rec.decode(p.getString("rec" + Store.sfx(s), ""));
+        recText[s].setText(rec == null ? "محاكي اللمس: ما فيه لمسة مسجلة"
+                : "🖐 لمستك المسجلة عند " + rec.x + "," + rec.y + " (" + rec.durMs + " ملي ثانية)، بيعيدها بالضبط");
     }
 
     private void refresh() {
+        updatePointText(0);
+        updatePointText(1);
         String st;
         long next = p.getLong("next", 0);
         if (RunService.isRunning()) {
@@ -483,6 +496,32 @@ public class MainActivity extends Activity {
         toast("روح للصفحة اللي فيها الزر، بعد 8 ثواني تطلع لك طبقة تلمس فيها مكان الزر");
         PointPicker.showLater(this, "point" + Store.sfx(s), 8000);
         startActivity(li);
+    }
+
+    private void pickRecord(int s) {
+        save();
+        String pkg = p.getString("pkg", "");
+        if (pkg.isEmpty()) {
+            toast("اختر التطبيق أول");
+            return;
+        }
+        if (!Overlay.allowed(this)) {
+            toast("لازم إذن الرسم فوق التطبيقات، اضغط «طلب الصلاحيات بالروت»");
+            return;
+        }
+        Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (li == null) {
+            toast("التطبيق المختار غير موجود");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("بفتح التطبيق. روح للصفحة اللي فيها الزر.\n\nبعد 8 ثواني يطلع شريط أحمر مكتوب فيه «أسجّل». وقتها المس الزر مرة وحدة مثل ما تضغطه عادي.\n\nالتطبيق ما بيتأثر بلمستك وقت التسجيل.")
+                .setPositiveButton("ابدأ", (d, w) -> {
+                    RecordOverlay.showLater(this, s, 8000);
+                    startActivity(li);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void checkLsposed() {
@@ -619,7 +658,7 @@ public class MainActivity extends Activity {
     private void copyReport() {
         toast("أجمع التقرير...");
         new Thread(() -> {
-            StringBuilder r = new StringBuilder("AutoTap 3.5\n");
+            StringBuilder r = new StringBuilder("AutoTap 3.6\n");
             r.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT)
                     .append(") user=").append(Root.user()).append(' ').append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
             String me = getPackageName();
