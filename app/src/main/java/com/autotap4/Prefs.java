@@ -25,15 +25,20 @@ final class Prefs {
         return slot == 1 ? "الخروج" : "الدخول";
     }
 
+    /** أول رقمين في النص (x,y)، مهما كان الفاصل بينهم. */
     static int[] point(String s) {
         if (s == null) return null;
-        String[] a = s.split(",");
-        if (a.length != 2) return null;
-        try {
-            return new int[]{Integer.parseInt(a[0].trim()), Integer.parseInt(a[1].trim())};
-        } catch (NumberFormatException e) {
-            return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(s);
+        int[] out = new int[2];
+        for (int i = 0; i < 2; i++) {
+            if (!m.find()) return null;
+            try {
+                out[i] = Integer.parseInt(m.group());
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
+        return out;
     }
 
     static Runner.Config config(Context ctx, int slot) {
