@@ -259,10 +259,40 @@ public class RunService extends Service {
         @Override
         public void tap(int x, int y, int attempt) {
             checkCancel();
-            Macro macro = currentMacro;
-            if (macro != null && attempt == 1) {
-                // ماكرو اللمس: يعيد كل لمساتك المسجلة بنفس الترتيب والتوقيت
-                if (macro.replay(RunService.this)) {
+            SharedPreferences sp = Store.prefs(RunService.this);
+            // الطرق المتاحة بالترتيب، وكل محاولة تبدأ من طريقة مختلفة
+            java.util.List<String> ways = new java.util.ArrayList<>();
+            if (currentMacro != null) ways.add("macro");
+            if (currentRec != null) ways.add("rec");
+            ways.add("kernel");
+            if (sp.getBoolean("lsposed", false)) {
+                ways.add("lsp_tap");
+                ways.add("lsp_click");
+            }
+            ways.add("root");
+            int first = (attempt - 1) % ways.size();
+            boolean done = false;
+            for (int k = 0; k < ways.size() && !done; k++) {
+                checkCancel();
+                done = tapWith(ways.get((first + k) % ways.size()), x, y, attempt);
+            }
+            if (sp.getBoolean("completeTouch", true)) {
+                // لمسة الإكمال: تقفل الضغطة لو ظلت معلقة على الزر (مثل لما تلمس الشاشة بيدك)
+                SystemClock.sleep(250);
+                boolean ok = Kernel.neutralTouch(RunService.this);
+                Store.log(RunService.this, ok ? "لمسة إكمال على شريط الحالة (تقفل أي ضغطة معلقة)"
+                        : "ما قدرت أسوي لمسة الإكمال (شاشة اللمس ما انقرت)");
+            }
+        }
+
+        private boolean tapWith(String way, int x, int y, int attempt) {
+            switch (way) {
+                case "macro": {
+                    Macro macro = currentMacro;
+                    if (!macro.replay(RunService.this)) {
+                        Store.log(RunService.this, "ما قدرت أعيد ماكرو اللمس على " + macro.dev);
+                        return false;
+                    }
                     StringBuilder where = new StringBuilder();
                     for (int i = 0; i < macro.taps.size(); i++) {
                         int[] t = macro.taps.get(i);
@@ -273,60 +303,63 @@ public class RunService extends Service {
                     }
                     Store.log(RunService.this, "طريقة الضغطة: ماكرو لمساتك (" + macro.taps.size() + " لمسات في "
                             + macro.totalMs + " ملي ثانية): " + where);
-                    return;
+                    return true;
                 }
-                Store.log(RunService.this, "ما قدرت أعيد ماكرو اللمس على " + macro.dev + "، أجرب طريقة ثانية");
-            }
-            Touch.Rec rec = currentRec;
-            if (rec != null && attempt <= 2) {
-                // محاكي اللمس: نرجّع لمسة إصبعك المسجلة لشاشة اللمس نفسها
-                if (Touch.replay(RunService.this, rec)) {
-                    Store.log(RunService.this, "طريقة الضغطة: لمستك المسجلة (من شاشة اللمس نفسها) عند " + rec.x + "," + rec.y);
-                    return;
+                case "rec": {
+                    Touch.Rec rec = currentRec;
+                    if (!Touch.replay(RunService.this, rec)) {
+                        Store.log(RunService.this, "ما قدرت أعيد لمستك المسجلة على " + rec.dev);
+                        return false;
+                    }
+                    Store.log(RunService.this, "طريقة الضغطة: لمستك المسجلة عند " + rec.x + "," + rec.y);
+                    return true;
                 }
-                Store.log(RunService.this, "ما قدرت أعيد لمستك المسجلة على " + rec.dev + "، أجرب طريقة ثانية");
-            }
-            // كل محاولة بطريقة مختلفة، عشان لو التطبيق ما يقبل طريقة يجرب غيرها
-            if (Store.prefs(RunService.this).getBoolean("lsposed", false) && attempt <= 2) {
-                // 1: لمسة إصبع من داخل التطبيق، 2: تنفيذ أمر الزر مباشرة (performClick) بدون لمس
-                String op = attempt == 1 ? "tap" : "click";
-                String r = Lsp.request(RunService.this, targetPkg, op, x, y, 3000);
-                if (r != null) {
-                    Store.log(RunService.this, "طريقة الضغطة: LSPosed " + (attempt == 1 ? "لمسة من داخل التطبيق" : "أمر الزر مباشرة") + " ← " + r);
-                    return;
+                case "kernel": {
+                    if (!Kernel.tap(RunService.this, x, y, 90)) {
+                        Store.log(RunService.this, "ما قدرت ألمس من شاشة اللمس مباشرة");
+                        return false;
+                    }
+                    Store.log(RunService.this, "طريقة الضغطة: لمسة من شاشة اللمس نفسها (مثل الإصبع) عند " + x + "," + y);
+                    return true;
                 }
-                if (!lspWarned) {
-                    Store.log(RunService.this, "إضافة LSPosed ما قدرت، أضغط بالروت بدالها");
-                    lspWarned = true;
+                case "lsp_tap":
+                case "lsp_click": {
+                    boolean click = way.equals("lsp_click");
+                    String r = Lsp.request(RunService.this, targetPkg, click ? "click" : "tap", x, y, 3000);
+                    if (r == null) {
+                        if (!lspWarned) {
+                            Store.log(RunService.this, "إضافة LSPosed ما قدرت");
+                            lspWarned = true;
+                        }
+                        return false;
+                    }
+                    Store.log(RunService.this, "طريقة الضغطة: LSPosed " + (click ? "أمر الزر مباشرة" : "لمسة من داخل التطبيق") + " ← " + r);
+                    return true;
+                }
+                default: {
+                    int ms = Store.prefs(RunService.this).getInt("pressMs", 80);
+                    String cmd = ms > 0
+                            ? "input touchscreen swipe " + x + " " + y + " " + x + " " + y + " " + ms
+                            : "input touchscreen tap " + x + " " + y;
+                    String out = Root.run(cmd, 15000);
+                    if (out.contains("rror") || out.contains("sage") || out.contains("nknown")) {
+                        Root.run("input tap " + x + " " + y, 15000);
+                    }
+                    Store.log(RunService.this, "طريقة الضغطة: لمسة بالروت (input)");
+                    return true;
                 }
             }
-            int ms = Store.prefs(RunService.this).getInt("pressMs", 80);
-            int kind = (attempt - 1) % 3; // 0: الضغطة المضبوطة، 1: نقرة سريعة، 2: ضغطة أطول
-            String cmd, how;
-            if (kind == 0 && ms > 0) {
-                cmd = "input touchscreen swipe " + x + " " + y + " " + x + " " + y + " " + ms;
-                how = "لمسة بالروت " + ms + " ملي ثانية";
-            } else if (kind == 2) {
-                cmd = "input touchscreen swipe " + x + " " + y + " " + x + " " + y + " 180";
-                how = "لمسة أطول بالروت 180 ملي ثانية";
-            } else {
-                cmd = "input touchscreen tap " + x + " " + y;
-                how = "نقرة سريعة بالروت";
-            }
-            String out = Root.run(cmd, 15000);
-            if (out.contains("rror") || out.contains("sage") || out.contains("nknown")) {
-                Root.run("input tap " + x + " " + y, 15000);
-                how += " (ما مشت، استخدمت input tap)";
-            }
-            Store.log(RunService.this, "طريقة الضغطة: " + how);
         }
 
         @Override
         public void prime(int x, int y) {
             checkCancel();
             // يلغي أي لمسة عالقة، وبعدها لمسة خفيفة على مكان فاضي عشان اللمس يدخل التطبيق
-            Root.run("input touchscreen motionevent CANCEL " + x + " " + y + " 2>/dev/null\n"
-                    + "input touchscreen tap " + x + " " + y, 15000);
+            // لمسة التنبيه من شاشة اللمس نفسها، وإذا ما قدر بالروت
+            if (!Kernel.tap(RunService.this, x, y, 60)) {
+                Root.run("input touchscreen motionevent CANCEL " + x + " " + y + " 2>/dev/null\n"
+                        + "input touchscreen tap " + x + " " + y, 15000);
+            }
         }
 
         @Override

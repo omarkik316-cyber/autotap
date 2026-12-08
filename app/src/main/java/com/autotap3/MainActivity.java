@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
 
     private TextView status, logView;
     private Button appBtn, dateBtn;
-    private CheckBox daily, outOn, restart, close, sleepAfter, lsposed, primeTap, resetTouch;
+    private CheckBox daily, outOn, restart, close, sleepAfter, lsposed, primeTap, resetTouch, completeTouch;
     private LinearLayout outBox, advBox;
     private EditText waitButton, waitSuccess, tries, retryGap, pressMs, pointDelay, preTapDelay;
     private final Button[] timeBtn = new Button[2];
@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         p = Store.prefs(this);
         dp = getResources().getDisplayMetrics().density;
-        setTitle("ضغطة مجدولة 3.8");
+        setTitle("ضغطة مجدولة 3.9");
         setContentView(buildUi());
         load();
         RunService.channels(this);
@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
         preTapDelay = field(advBox, "بعد ما يجهز الزر: كم ثانية ينتظر قبل ما يضغط", NUM);
         resetTouch = check(advBox, "صفّر اللمس قبل فتح التطبيق (يطفي الشاشة ثانية ويشغلها، مثل إعادة التشغيل)");
         primeTap = check(advBox, "لمسة تنبيه على مكان فاضي في التطبيق قبل الضغط (عشان يدخل اللمس للتطبيق)");
+        completeTouch = check(advBox, "لمسة إكمال على شريط الحالة بعد كل ضغطة (تقفل الضغطة لو علّقت، مثل لمستك بيدك)");
         pressMs = field(advBox, "مدة الضغطة بالملي ثانية (0 = لمسة خاطفة)", NUM);
         restart = check(advBox, "أعد فتح التطبيق من جديد قبل الضغط");
         close = check(advBox, "اطلع من التطبيق بعد الضغط");
@@ -328,6 +329,7 @@ public class MainActivity extends Activity {
         preTapDelay.setText(String.valueOf(p.getInt("preTapDelay", 1)));
         resetTouch.setChecked(p.getBoolean("resetTouch", true));
         primeTap.setChecked(p.getBoolean("primeTap", true));
+        completeTouch.setChecked(p.getBoolean("completeTouch", true));
         lsposed.setChecked(p.getBoolean("lsposed", false));
     }
 
@@ -359,7 +361,8 @@ public class MainActivity extends Activity {
                 .putBoolean("sleepAfter", sleepAfter.isChecked())
                 .putBoolean("lsposed", lsposed.isChecked())
                 .putBoolean("resetTouch", resetTouch.isChecked())
-                .putBoolean("primeTap", primeTap.isChecked());
+                .putBoolean("primeTap", primeTap.isChecked())
+                .putBoolean("completeTouch", completeTouch.isChecked());
         e.putInt("pointDelay", num(pointDelay, 3, 0, 120));
         e.putInt("preTapDelay", num(preTapDelay, 1, 0, 60));
         e.commit();
@@ -705,7 +708,7 @@ public class MainActivity extends Activity {
     private void copyReport() {
         toast("أجمع التقرير...");
         new Thread(() -> {
-            StringBuilder r = new StringBuilder("AutoTap 3.8\n");
+            StringBuilder r = new StringBuilder("AutoTap 3.9\n");
             r.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT)
                     .append(") user=").append(Root.user()).append(' ').append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
             String me = getPackageName();
