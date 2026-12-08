@@ -60,6 +60,8 @@ if [ "$OKS" = "5" ]; then pass "5 runs in a row"; else fail "repeat: only $OKS o
 echo "=============== 2) فحص بدون ضغط ثم الضغط على مكان محدد"
 adb shell am force-stop $T; adb logcat -c
 cfg "--ez clearLog true --ez run true --ei slot 0 --ez check true"
+for i in $(seq 1 40); do dump | grep -q "بضغط عند" && break; sleep 0.5; done
+mkdir -p ci-out; adb exec-out screencap -p > ci-out/mark.png
 OUT=$(wait_done 90); echo "$OUT"
 XY=$(echo "$OUT" | grep -o 'بضغط عند [0-9]*,[0-9]*' | head -1 | grep -o '[0-9]*,[0-9]*')
 if [ -n "$XY" ] && [ "$(clicks 0)" = "0" ]; then pass "check mode found button at $XY without clicking"; else fail "check mode (xy=$XY clicks=$(clicks 0))"; fi
@@ -71,6 +73,15 @@ if [ -n "$XY" ]; then
   OUT=$(wait_done 90); echo "$OUT"
   if echo "$OUT" | grep -q "✅" && [ "$(clicks 0)" = "1" ]; then pass "point mode"; else fail "point mode (clicks=$(clicks 0))"; fi
 fi
+
+echo "=============== 2ب) زر يستقبل اللمس بس + رسالة النجاح تنبيه مؤقت (Toast)"
+adb shell am force-stop $T; adb logcat -c
+cfg "--esa set '$BASE,b:outOn=true,s:button2=تسجيل الخروج,s:success2=تم تسجيل الخروج,i:which2=0,r:point2' --ez clearLog true"
+cfg "--ez run true --ei slot 1"
+OUT=$(wait_done 90); echo "$OUT"
+OUTS=$(adb logcat -d -s TESTTARGET:I | grep -c "OUT user=0")
+if echo "$OUT" | grep -q "✅" && [ "$OUTS" = "1" ]; then pass "touch-only button + toast success"; else fail "touch-only/toast (outs=$OUTS)"; fi
+cfg "--esa set 'b:outOn=false'"
 
 echo "=============== 3) موعد مجدول والشاشة مطفية ومقفلة (سحب)"
 adb shell am force-stop $T; adb logcat -c
@@ -121,6 +132,13 @@ if [ -n "${WU:-}" ]; then
   if echo "$OUT" | grep -q "حان موعد" && echo "$OUT" | grep -q "✅" && [ "$(clicks "$WU")" = "1" ]; then pass "scheduled + screen off + work profile"; else fail "scheduled work profile (clicks=$(clicks "$WU"))"; fi
   cfg "--esa set 'b:armed=false'"
 fi
+
+echo "=============== صورة الواجهة"
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
+adb shell am start -n $PKG/.MainActivity; sleep 4
+mkdir -p ci-out; adb exec-out screencap -p > ci-out/ui.png
+adb shell input swipe 540 1800 540 600 300; sleep 2; adb exec-out screencap -p > ci-out/ui2.png
+ls -la ci-out
 
 echo "=============== النتيجة: $FAILS فشل"
 adb logcat -d -s TESTTARGET:I | tail -20

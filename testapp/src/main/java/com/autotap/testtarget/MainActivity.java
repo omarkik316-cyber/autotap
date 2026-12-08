@@ -7,6 +7,8 @@ import android.os.Looper;
 import android.os.Process;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.widget.Toast;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -31,6 +33,22 @@ public class MainActivity extends Activity {
         btn.setEnabled(false); // كأنه يحمّل
         root.addView(btn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 220));
         root.addView(result);
+        // زر «الخروج»: عنصر ما يستقبل إلا اللمس (مثل تطبيقات React Native)، ورسالة النجاح تنبيه مؤقت (Toast)
+        final TextView out = new TextView(this);
+        out.setText("تسجيل الخروج");
+        out.setTextSize(20);
+        out.setGravity(Gravity.CENTER);
+        out.setBackgroundColor(0xFFFFE0B2);
+        out.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                Log.i("TESTTARGET", "OUT user=" + Process.myUserHandle().hashCode());
+                Toast.makeText(this, "تم تسجيل الخروج بنجاح", Toast.LENGTH_LONG).show();
+            }
+            return true;
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 220);
+        lp.topMargin = 120;
+        root.addView(out, lp);
         setContentView(root);
         final int user = Process.myUserHandle().hashCode();
         h.postDelayed(() -> btn.setEnabled(true), 2000);

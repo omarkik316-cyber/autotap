@@ -32,6 +32,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Test on Android 12 emulator
+        id: e2e
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 31
@@ -42,13 +43,17 @@ jobs:
           script: bash ci/e2e.sh
 
       - name: Publish APK to apk branch
+        if: success() || failure()
         run: |
           mkdir -p /tmp/out
-          cp app/build/outputs/apk/release/app-release.apk /tmp/out/AutoTap-4.0.apk
+          # الـ APK ينشر بس إذا نجحت كل الاختبارات، والصور دايماً
+          if [ "${{ steps.e2e.outcome }}" = "success" ]; then cp app/build/outputs/apk/release/app-release.apk /tmp/out/AutoTap-4.0.apk; fi
+          echo "e2e=${{ steps.e2e.outcome }} sha=${GITHUB_SHA::7}" > /tmp/out/STATUS.txt
+          cp ci-out/*.png /tmp/out/ 2>/dev/null || true
           cd /tmp/out
           git init -q -b apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add AutoTap-4.0.apk
+          git add -A
           git commit -q -m "APK from ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
