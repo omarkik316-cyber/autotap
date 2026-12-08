@@ -10,8 +10,8 @@ android {
         applicationId 'com.autotap3'
         minSdk 23
         targetSdk 34
-        versionCode 37
-        versionName '3.7'
+        versionCode 38
+        versionName '3.8'
     }
 
     // مفتاح توقيع ثابت عشان التحديثات الجاية تنزل فوق القديمة بدون حذف

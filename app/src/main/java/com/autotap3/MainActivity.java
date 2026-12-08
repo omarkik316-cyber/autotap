@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private final TextView[] regionText = new TextView[2];
     private final TextView[] pointText = new TextView[2];
     private final TextView[] recText = new TextView[2];
+    private final TextView[] macroText = new TextView[2];
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -78,7 +79,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         p = Store.prefs(this);
         dp = getResources().getDisplayMetrics().density;
-        setTitle("ضغطة مجدولة 3.7");
+        setTitle("ضغطة مجدولة 3.8");
         setContentView(buildUi());
         load();
         RunService.channels(this);
@@ -141,7 +142,8 @@ public class MainActivity extends Activity {
             LinearLayout r0 = hbox(box);
             button(r0, "حدد مكان الضغطة بنفسك", v -> pickPoint(slot));
             button(r0, "امسح المكان", v -> {
-                p.edit().remove("point" + Store.sfx(slot)).remove("rec" + Store.sfx(slot)).apply();
+                p.edit().remove("point" + Store.sfx(slot)).remove("rec" + Store.sfx(slot))
+                        .remove("macro" + Store.sfx(slot)).apply();
                 updatePointText(slot);
             });
             recText[s] = text(box, "", 14, true);
@@ -149,6 +151,13 @@ public class MainActivity extends Activity {
             button(rr, "سجّل لمستك (محاكي لمس)", v -> pickRecord(slot));
             button(rr, "امسح التسجيل", v -> {
                 p.edit().remove("rec" + Store.sfx(slot)).apply();
+                updatePointText(slot);
+            });
+            macroText[s] = text(box, "", 14, true);
+            LinearLayout rm = hbox(box);
+            button(rm, "سجّل لمساتك " + MacroOverlay.SECONDS + " ثواني (ماكرو)", v -> pickMacro(slot));
+            button(rm, "امسح الماكرو", v -> {
+                p.edit().remove("macro" + Store.sfx(slot)).apply();
                 updatePointText(slot);
             });
             button[s] = field(box, "نص الزر (اختياري إذا حددت مكان الضغطة)", TXT);
@@ -396,6 +405,9 @@ public class MainActivity extends Activity {
         Touch.Rec rec = Touch.Rec.decode(p.getString("rec" + Store.sfx(s), ""));
         recText[s].setText(rec == null ? "محاكي اللمس: ما فيه لمسة مسجلة"
                 : "🖐 لمستك المسجلة عند " + rec.x + "," + rec.y + " (" + rec.durMs + " ملي ثانية)، بيعيدها بالضبط");
+        Macro m = Macro.decode(p.getString("macro" + Store.sfx(s), ""));
+        macroText[s].setText(m == null ? "ماكرو اللمس: ما فيه ماكرو مسجل"
+                : "🎬 ماكرو: " + m.taps.size() + " لمسات في " + m.totalMs + " ملي ثانية، بيعيدها كلها بنفس الترتيب (له الأولوية)");
     }
 
     private void refresh() {
@@ -524,6 +536,35 @@ public class MainActivity extends Activity {
                 .setMessage("بفتح التطبيق. روح للصفحة اللي فيها الزر.\n\nبعد 8 ثواني يطلع شريط أحمر مكتوب فيه «أسجّل». وقتها المس الزر مرة وحدة مثل ما تضغطه عادي.\n\nالتطبيق ما بيتأثر بلمستك وقت التسجيل.")
                 .setPositiveButton("ابدأ", (d, w) -> {
                     RecordOverlay.showLater(this, s, 8000);
+                    startActivity(li);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void pickMacro(int s) {
+        save();
+        String pkg = p.getString("pkg", "");
+        if (pkg.isEmpty()) {
+            toast("اختر التطبيق أول");
+            return;
+        }
+        if (!Overlay.allowed(this)) {
+            toast("لازم إذن الرسم فوق التطبيقات، اضغط «طلب الصلاحيات بالروت»");
+            return;
+        }
+        Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (li == null) {
+            toast("التطبيق المختار غير موجود");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("بفتح التطبيق. بعد 8 ثواني يطلع شريط أحمر فوق.\n\n"
+                        + "لما يطلع، سوّ لمساتك بالترتيب، مثلاً المس مكان فاضي وبعدين الزر. التسجيل يبدأ من أول لمسة ويكمل "
+                        + MacroOverlay.SECONDS + " ثواني، فارفع إصبعك قبل ما تخلص.\n\n"
+                        + "⚠️ لمساتك وقت التسجيل توصل للتطبيق عادي. يعني إذا ضغطت زر التسجيل الحقيقي، بيتسجل فعلاً.")
+                .setPositiveButton("ابدأ", (d, w) -> {
+                    MacroOverlay.showLater(this, s, 8000);
                     startActivity(li);
                 })
                 .setNegativeButton("إلغاء", null)
@@ -664,7 +705,7 @@ public class MainActivity extends Activity {
     private void copyReport() {
         toast("أجمع التقرير...");
         new Thread(() -> {
-            StringBuilder r = new StringBuilder("AutoTap 3.7\n");
+            StringBuilder r = new StringBuilder("AutoTap 3.8\n");
             r.append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT)
                     .append(") user=").append(Root.user()).append(' ').append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
             String me = getPackageName();

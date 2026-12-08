@@ -38,7 +38,8 @@ final class Store {
         c.point = point(p.getString("point" + s, ""));
         c.pointDelay = p.getInt("pointDelay", 3);
         c.preTapDelay = p.getInt("preTapDelay", 1);
-        c.primeTap = p.getBoolean("primeTap", true);
+        // الماكرو فيه لمساتك كلها، فما يحتاج لمسة تنبيه منا
+        c.primeTap = p.getBoolean("primeTap", true) && p.getString("macro" + s, "").isEmpty();
         c.tries = p.getInt("tries", 3);
         c.waitButton = p.getInt("waitButton", 60);
         c.waitSuccess = p.getInt("waitSuccess", 30);

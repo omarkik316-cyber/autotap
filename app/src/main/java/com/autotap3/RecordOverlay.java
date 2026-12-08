@@ -146,6 +146,7 @@ final class RecordOverlay extends View {
                 Store.prefs(app).edit()
                         .putString("rec" + s, r.encode())
                         .putString("point" + s, x + "," + y)
+                        .remove("macro" + s)
                         .commit();
                 Store.log(app, "محاكي اللمس: انحفظت لمستك لـ" + Store.slotName(slot) + " عند " + x + "," + y
                         + " (مدتها " + r.durMs + " ملي ثانية، من " + dev + ")");

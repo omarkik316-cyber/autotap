@@ -102,7 +102,8 @@ final class PointPicker extends View {
             } else {
                 String v = (int) rx + "," + (int) ry;
                 // مكان جديد يلغي اللمسة المسجلة القديمة (كانت على المكان القديم)
-                Store.prefs(getContext()).edit().putString(key, v).remove(key.replace("point", "rec")).commit();
+                Store.prefs(getContext()).edit().putString(key, v).remove(key.replace("point", "rec"))
+                        .remove(key.replace("point", "macro")).commit();
                 Store.log(getContext(), "انحفظ مكان الضغطة: " + v);
                 Toast.makeText(getContext(), "انحفظ المكان " + v + "، ارجع لتطبيق الضغطة", Toast.LENGTH_LONG).show();
             }

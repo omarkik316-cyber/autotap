@@ -134,6 +134,7 @@ public class RunService extends Service {
         targetPkg = c.pkg;
         lspWarned = false;
         currentRec = check ? null : Touch.Rec.decode(Store.prefs(this).getString("rec" + Store.sfx(slot), ""));
+        currentMacro = check ? null : Macro.decode(Store.prefs(this).getString("macro" + Store.sfx(slot), ""));
         if (!Root.isRoot()) {
             throw new IllegalStateException(Root.user() != 0
                     ? "ما فيه صلاحية روت لملف العمل. في Magisk: الإعدادات ← وضع تعدد المستخدمين ← «بإدارة المالك»"
@@ -240,6 +241,7 @@ public class RunService extends Service {
 
     private volatile String targetPkg = "";
     private volatile Touch.Rec currentRec;
+    private volatile Macro currentMacro;
     private volatile boolean lspWarned;
 
     private void checkCancel() {
@@ -257,6 +259,24 @@ public class RunService extends Service {
         @Override
         public void tap(int x, int y, int attempt) {
             checkCancel();
+            Macro macro = currentMacro;
+            if (macro != null && attempt == 1) {
+                // ماكرو اللمس: يعيد كل لمساتك المسجلة بنفس الترتيب والتوقيت
+                if (macro.replay(RunService.this)) {
+                    StringBuilder where = new StringBuilder();
+                    for (int i = 0; i < macro.taps.size(); i++) {
+                        int[] t = macro.taps.get(i);
+                        where.append(i == 0 ? "" : "، ").append(t[0]).append(',').append(t[1]);
+                        if (Overlay.allowed(RunService.this)) {
+                            Overlay.mark(RunService.this, t[0], t[1], "لمسة " + (i + 1), 5000);
+                        }
+                    }
+                    Store.log(RunService.this, "طريقة الضغطة: ماكرو لمساتك (" + macro.taps.size() + " لمسات في "
+                            + macro.totalMs + " ملي ثانية): " + where);
+                    return;
+                }
+                Store.log(RunService.this, "ما قدرت أعيد ماكرو اللمس على " + macro.dev + "، أجرب طريقة ثانية");
+            }
             Touch.Rec rec = currentRec;
             if (rec != null && attempt <= 2) {
                 // محاكي اللمس: نرجّع لمسة إصبعك المسجلة لشاشة اللمس نفسها
