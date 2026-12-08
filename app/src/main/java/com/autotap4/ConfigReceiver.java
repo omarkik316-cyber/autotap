@@ -49,6 +49,19 @@ public class ConfigReceiver extends BroadcastReceiver {
                     .putExtra("slot", in.getIntExtra("slot", 0))
                     .putExtra("check", in.getBooleanExtra("check", false)));
         }
+        if (in.getBooleanExtra("ping", false)) {
+            final PendingResult pr = goAsync();
+            final Context app = ctx.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    String r = Lsp.ping(app, Prefs.get(app).getString("pkg", ""), Prefs.get(app).getLong("user", -1), 3000);
+                    pr.setResultData(r != null ? "LSP_OK " + r : "LSP_FAIL " + Lsp.lastError);
+                } finally {
+                    pr.finish();
+                }
+            }).start();
+            return;
+        }
         if (in.getBooleanExtra("dump", false)) {
             setResultData("service=" + TapService.on() + " running=" + RunService.isRunning() + "\n"
                     + Prefs.get(ctx).getString("log", ""));

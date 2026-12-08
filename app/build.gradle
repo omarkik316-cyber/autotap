@@ -44,3 +44,8 @@ android {
         abortOnError false
     }
 }
+
+dependencies {
+    // واجهات LSPosed/Xposed للترجمة بس، ما تدخل في الـ APK
+    compileOnly project(':xposed-stubs')
+}

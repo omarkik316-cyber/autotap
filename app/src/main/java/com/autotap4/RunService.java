@@ -97,9 +97,10 @@ public class RunService extends Service {
         SharedPreferences p = Prefs.get(this);
         TapService s = TapService.instance;
         boolean pressed = r == Runner.Result.CONFIRMED || r == Runner.Result.NOT_CONFIRMED || r == Runner.Result.TAPPED_NO_CHECK;
-        if (s != null && pressed && p.getBoolean("close", true)) {
+        if (pressed && p.getBoolean("close", true)) {
             SystemClock.sleep(2500);
-            s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            if (s != null) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            else if (Root.available()) Root.run("input keyevent KEYCODE_HOME", 10000);
         }
         if (wl.isHeld()) wl.release();
         if (wasOff && p.getBoolean("sleepAfter", true)) {
@@ -114,6 +115,15 @@ public class RunService extends Service {
     }
 
     private Runner.Result execute(int slot, boolean check) {
+        SharedPreferences p = Prefs.get(this);
+        Runner.Config c = Prefs.config(this, slot);
+        c.checkOnly = check;
+        if (c.pkg.isEmpty()) throw new IllegalStateException("اختر التطبيق أول");
+        if (Norm.norm(c.button).isEmpty() && c.point == null) {
+            throw new IllegalStateException("اكتب نص زر " + Prefs.name(slot) + " أو حدد مكانه");
+        }
+        final long user = p.getLong("user", -1);
+
         TapService s = TapService.instance;
         if (s == null && Root.available()) {
             // بعض الجوالات تطفي خدمة إمكانية الوصول لحالها، نرجّعها بالروت
@@ -122,17 +132,10 @@ public class RunService extends Service {
             for (int i = 0; i < 100 && TapService.instance == null; i++) SystemClock.sleep(100);
             s = TapService.instance;
         }
-        if (s == null) {
-            throw new IllegalStateException("خدمة الضغط مو شغالة. فعّلها من إعدادات إمكانية الوصول (أو زر «فعّل بالروت»)");
+        final boolean wantLsp = p.getBoolean("lsposed", false);
+        if (s == null && !wantLsp) {
+            Prefs.log(this, "ما فيه خدمة إمكانية وصول، أجرب إضافة LSPosed");
         }
-        SharedPreferences p = Prefs.get(this);
-        Runner.Config c = Prefs.config(this, slot);
-        c.checkOnly = check;
-        if (c.pkg.isEmpty()) throw new IllegalStateException("اختر التطبيق أول");
-        if (Norm.norm(c.button).isEmpty() && c.point == null) {
-            throw new IllegalStateException("اكتب نص زر " + Prefs.name(slot) + " أو حدد مكانه");
-        }
-        long user = p.getLong("user", -1);
 
         unlock(s);
         if (p.getBoolean("restart", false)) {
@@ -150,7 +153,29 @@ public class RunService extends Service {
                 .putExtra("pkg", c.pkg)
                 .putExtra("user", user));
         final String pkg = c.pkg;
-        return Runner.run(s.ui(this, () -> relaunch(pkg, user)), c);
+        final Runnable relaunch = () -> relaunch(pkg, user);
+        Runner.Ui base = s != null ? s.ui(this, relaunch) : null;
+        if (base == null) {
+            // ما فيه إمكانية وصول (مثل داخل ملف العمل): ننتظر الإضافة ترد من داخل التطبيق
+            String ping = null;
+            long end = SystemClock.elapsedRealtime() + Math.max(10, c.waitApp) * 1000L;
+            while (ping == null && SystemClock.elapsedRealtime() < end) {
+                SystemClock.sleep(1000);
+                if (cancelled) throw new Cancelled();
+                ping = Lsp.ping(this, c.pkg, user, 3000);
+            }
+            if (ping == null) {
+                throw new IllegalStateException("ما فيه خدمة ضغط ولا إضافة LSPosed ردت."
+                        + " فعّل الخدمة من إعدادات إمكانية الوصول، أو فعّل «ضغطة مجدولة» في LSPosed"
+                        + " وعلّم على التطبيق المستهدف في النطاق. (" + Lsp.lastError + ")");
+            }
+            Prefs.log(this, "أشتغل بإضافة LSPosed بدون إمكانية الوصول: " + ping);
+        }
+        Runner.Ui ui = base;
+        if (base == null || (wantLsp && !check)) {
+            ui = new LspUi(this, base, relaunch, c.pkg, user, c.button, c.which);
+        }
+        return Runner.run(ui, c);
     }
 
     /** يفتح التطبيق مرة ثانية مباشرة من الخدمة، وإذا ما قدر بالروت. */
@@ -185,7 +210,7 @@ public class RunService extends Service {
         if (km.isKeyguardLocked()) {
             // بعض الجوالات تحتاج سحب لفوق
             DisplayMetrics dm = getResources().getDisplayMetrics();
-            s.swipe(dm.widthPixels / 2, dm.heightPixels * 8 / 10, dm.widthPixels / 2, dm.heightPixels * 2 / 10, 300);
+            if (s != null) s.swipe(dm.widthPixels / 2, dm.heightPixels * 8 / 10, dm.widthPixels / 2, dm.heightPixels * 2 / 10, 300);
             for (int i = 0; i < 20 && km.isKeyguardLocked(); i++) SystemClock.sleep(100);
         }
         if (km.isKeyguardLocked() && Root.available()) {

@@ -3,7 +3,7 @@
 # ويجرب: الضغط بالنص، الضغط على مكان محدد، موعد مجدول والشاشة مطفية ومقفلة، وملف العمل.
 set -u
 APP=app/build/outputs/apk/release/app-release.apk
-TGT=testapp/build/outputs/apk/debug/testapp-debug.apk
+TGT=testapp/build/outputs/apk/release/testapp-release.apk
 PKG=com.autotap4
 T=com.autotap.testtarget
 FAILS=0
@@ -83,6 +83,61 @@ OUTS=$(adb logcat -d -s TESTTARGET:I | grep -c "OUT user=0")
 if echo "$OUT" | grep -q "✅" && [ "$OUTS" = "1" ]; then pass "touch-only button + toast success"; else fail "touch-only/toast (outs=$OUTS)"; fi
 cfg "--esa set 'b:outOn=false'"
 
+echo "=============== 2ج) إضافة LSPosed: الضغط من داخل التطبيق نفسه"
+adb shell am force-stop $T; adb logcat -c
+adb shell rm -f /data/data/$T/files/autotap_no_hook
+cfg "--esa set '$BASE,b:lsposed=true' --ez clearLog true"
+adb shell am start -n $T/.MainActivity; sleep 4
+PING=$(cfg "--ez ping true"); echo "$PING"
+if echo "$PING" | grep -q "LSP_OK"; then pass "lsposed ping"; else fail "lsposed ping: $PING"; fi
+adb shell am force-stop $T; adb logcat -c
+cfg "--ez run true --ei slot 0"
+OUT=$(wait_done 90); echo "$OUT"
+if echo "$OUT" | grep -q "✅" && echo "$OUT" | grep -q "عبر الإضافة" && [ "$(clicks 0)" = "1" ]; then pass "tap through the lsposed module"; else fail "lsposed tap (clicks=$(clicks 0))"; fi
+
+echo "=============== 2د) الإضافة مو شغالة: لازم يرجع للطريقة العادية لحاله"
+adb shell am force-stop $T
+adb shell "mkdir -p /data/data/$T/files && touch /data/data/$T/files/autotap_no_hook"
+adb logcat -c
+cfg "--ez clearLog true --ez run true --ei slot 0"
+OUT=$(wait_done 90); echo "$OUT"
+if echo "$OUT" | grep -q "✅" && echo "$OUT" | grep -q "أكمل بإمكانية الوصول" && [ "$(clicks 0)" = "1" ]; then pass "falls back when the module is missing"; else fail "lsposed fallback (clicks=$(clicks 0))"; fi
+adb shell rm -f /data/data/$T/files/autotap_no_hook
+cfg "--esa set 'b:lsposed=false'"
+
+echo "=============== 2هـ) بدون إمكانية الوصول نهائياً: الإضافة لحالها (حالة ملف العمل)"
+adb shell settings put secure enabled_accessibility_services ""
+adb shell settings put secure accessibility_enabled 0
+sleep 4
+echo "dump: $(dump | head -2 | tr '\n' ' ')"
+if dump | grep -q "service=false"; then pass "accessibility is really off"; else fail "accessibility still on"; fi
+adb shell am force-stop $T; adb logcat -c
+cfg "--esa set '$BASE,b:lsposed=true' --ez clearLog true"
+cfg "--ez run true --ei slot 0"
+OUT=$(wait_done 120); echo "$OUT"
+if echo "$OUT" | grep -q "✅" && echo "$OUT" | grep -q "بدون إمكانية الوصول" && [ "$(clicks 0)" = "1" ]; then pass "module only, no accessibility"; else fail "module only (clicks=$(clicks 0))"; fi
+
+echo "=============== 2و) بدون إمكانية الوصول: الضغط على مكان محدد + رسالة نجاح مؤقتة"
+adb shell am start -n $T/.MainActivity; sleep 4
+FIND=$(adb shell "am broadcast --user 0 -a com.autotap4.LSP_REQUEST -p $T --receiver-foreground --es op find --es text 'تسجيل الخروج'" | tr -d '\r')
+echo "find out-button: $FIND"
+XY2=$(echo "$FIND" | grep -o 'data="OK|[0-9]*,[0-9]*' | grep -o '[0-9]*,[0-9]*' | head -1)
+if [ -z "$XY2" ]; then fail "module find for the out button"; XY2="160,430"; fi
+XY2E=$(echo "$XY2" | sed 's/,/\\,/')
+adb shell am force-stop $T; adb logcat -c
+cfg "--esa set '$BASE,b:lsposed=true,b:outOn=true,s:button2=,s:point2=$XY2E,s:success2=تم تسجيل الخروج,i:which2=0' --ez clearLog true"
+cfg "--ez run true --ei slot 1"
+OUT=$(wait_done 120); echo "$OUT"
+OUTS=$(adb logcat -d -s TESTTARGET:I | grep -c "OUT user=0")
+if echo "$OUT" | grep -q "✅" && [ "$OUTS" -ge "1" ]; then pass "module only: point tap + toast success"; else fail "module point/toast (outs=$OUTS)"; fi
+cfg "--esa set 'b:outOn=false,b:lsposed=false,r:point2'"
+
+# نرجّع خدمة إمكانية الوصول لباقي الاختبارات
+adb shell settings put secure enabled_accessibility_services $PKG/$PKG.TapService
+adb shell settings put secure accessibility_enabled 1
+for i in $(seq 1 40); do dump | grep -q "service=true" && break; sleep 1; done
+if dump | grep -q "service=true"; then pass "accessibility back on"; else fail "accessibility did not come back"; fi
+
 echo "=============== 3) موعد مجدول والشاشة مطفية ومقفلة (سحب)"
 adb shell am force-stop $T; adb logcat -c
 adb shell locksettings set-disabled false >/dev/null 2>&1
@@ -131,6 +186,33 @@ if [ -n "${WU:-}" ]; then
   OUT=$(wait_done 90); echo "$OUT"
   if echo "$OUT" | grep -q "حان موعد" && echo "$OUT" | grep -q "✅" && [ "$(clicks "$WU")" = "1" ]; then pass "scheduled + screen off + work profile"; else fail "scheduled work profile (clicks=$(clicks "$WU"))"; fi
   cfg "--esa set 'b:armed=false'"
+fi
+
+if [ -n "${WU:-}" ]; then
+  echo "=============== 6) الإضافة داخل ملف العمل عبر الروت (نفس أمر التطبيق)"
+  adb shell am force-stop --user "$WU" $T
+  adb shell am start --user "$WU" -n $T/.MainActivity; sleep 5
+  R1=$(adb shell "am broadcast --user $WU -a com.autotap4.LSP_REQUEST -p $T --receiver-foreground --es op ping" | tr -d '\r')
+  R2=$(adb shell "am broadcast --user $WU -a com.autotap4.LSP_REQUEST -p $T --receiver-foreground --es op find --es text 'تسجيل الحضور'" | tr -d '\r')
+  R3=$(adb shell "am broadcast --user $WU -a com.autotap4.LSP_REQUEST -p $T --receiver-foreground --es op text --es text 'تسجيل الحضور' --ei which 0" | tr -d '\r')
+  sleep 2
+  R4=$(adb shell "am broadcast --user $WU -a com.autotap4.LSP_REQUEST -p $T --receiver-foreground --es op has --es text 'تم تسجيل الحضور' --el since 0" | tr -d '\r')
+  echo "ping: $R1"; echo "find: $R2"; echo "click: $R3"; echo "has: $R4"
+  if echo "$R1" | grep -q 'data="OK|' && echo "$R2" | grep -qE 'data="OK\|[0-9]+,[0-9]+,1' && echo "$R3" | grep -q 'data="OK|' && echo "$R4" | grep -q 'data="OK|1"'; then
+    pass "module answers across profiles through root (find/click/has)"
+  else
+    fail "module over root in work profile"
+  fi
+fi
+
+echo "=============== معلومة: هل تشتغل خدمة إمكانية الوصول داخل ملف العمل؟"
+if [ -n "${WU:-}" ]; then
+  adb install -r -g --user "$WU" "$APP" >/dev/null 2>&1
+  adb shell "settings put --user $WU secure enabled_accessibility_services $PKG/$PKG.TapService" 2>/dev/null
+  adb shell "settings put --user $WU secure accessibility_enabled 1" 2>/dev/null
+  sleep 8
+  echo "work-profile accessibility: $(adb shell am broadcast --user $WU -n $PKG/.ConfigReceiver --ez dump true 2>&1 | head -2 | tr '\n' ' ')"
+  adb shell pm uninstall --user "$WU" $PKG >/dev/null 2>&1
 fi
 
 echo "=============== صورة الواجهة"

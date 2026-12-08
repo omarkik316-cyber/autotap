@@ -23,7 +23,7 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build
-        run: gradle :app:assembleRelease :testapp:assembleDebug --no-daemon --stacktrace
+        run: gradle :app:assembleRelease :testapp:assembleRelease --no-daemon --stacktrace
 
       - name: Enable KVM
         run: |

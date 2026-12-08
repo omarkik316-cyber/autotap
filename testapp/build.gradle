@@ -15,6 +15,25 @@ android {
         versionName '1'
     }
 
+    signingConfigs {
+        mine {
+            storeFile file('../app/autotap.p12')
+            storeType 'pkcs12'
+            storePassword 'autotap123'
+            keyAlias 'autotap'
+            keyPassword 'autotap123'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.mine
+        }
+        debug {
+            signingConfig signingConfigs.mine
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
@@ -24,3 +43,15 @@ android {
         abortOnError false
     }
 }
+
+// يحط نفس كود الإضافة (HookCore) داخل تطبيق التجربة عشان نختبر الإضافة فعلياً على المحاكي
+def hookDir = new File(layout.buildDirectory.get().asFile, 'generated/hookcore')
+tasks.register('copyHookCore', Copy) {
+    from('../app/src/main/java') {
+        include 'com/autotap4/HookCore.java'
+        include 'com/autotap4/Norm.java'
+    }
+    into hookDir
+}
+android.sourceSets.main.java.srcDirs += hookDir
+tasks.withType(JavaCompile).configureEach { dependsOn 'copyHookCore' }

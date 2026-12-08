@@ -31,6 +31,7 @@ final class Root {
                 + "*) settings put secure enabled_accessibility_services \"$cur:" + me + "\";; esac\n"
                 + "settings put secure accessibility_enabled 1\n"
                 + "appops set " + ctx.getPackageName() + " SCHEDULE_EXACT_ALARM allow 2>/dev/null\n"
+                + "appops set " + ctx.getPackageName() + " SYSTEM_ALERT_WINDOW allow 2>/dev/null\n"
                 + "dumpsys deviceidle whitelist +" + ctx.getPackageName() + " >/dev/null 2>&1\n"
                 + "id", 20000);
         return out.contains("uid=0");

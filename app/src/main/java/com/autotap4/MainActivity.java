@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
 
     private TextView status, service, logView;
     private Button appBtn, dateBtn;
-    private CheckBox daily, outOn, restart, close, sleepAfter;
+    private CheckBox daily, outOn, restart, close, sleepAfter, lsposed;
     private LinearLayout outBox, advBox;
     private EditText waitApp, waitSuccess, tries, retryGap, preTapDelay;
     private final Button[] timeBtn = new Button[2];
@@ -160,6 +160,9 @@ public class MainActivity extends Activity {
         close = check(advBox, "يطلع للشاشة الرئيسية بعد الضغط");
         sleepAfter = check(advBox, "يطفي الشاشة بعد ما يخلص (إذا كانت مطفية)");
         restart = check(advBox, "يقفل التطبيق ويفتحه من جديد قبل الضغط (يحتاج روت)");
+        text(advBox, "إضافة LSPosed", 15, true);
+        lsposed = check(advBox, "اضغط من داخل التطبيق عبر LSPosed (وإذا ما ردت يرجع للطريقة العادية)");
+        button(advBox, "افحص إضافة LSPosed", v -> checkLsposed());
 
         LinearLayout a1 = hbox(root);
         button(a1, "حفظ وجدولة", v -> saveAndSchedule());
@@ -281,6 +284,7 @@ public class MainActivity extends Activity {
         close.setChecked(p.getBoolean("close", true));
         sleepAfter.setChecked(p.getBoolean("sleepAfter", true));
         restart.setChecked(p.getBoolean("restart", false));
+        lsposed.setChecked(p.getBoolean("lsposed", false));
     }
 
     private static int num(EditText t, int def, int min, int max) {
@@ -307,7 +311,7 @@ public class MainActivity extends Activity {
         e.putInt("retryGap", num(retryGap, 6, 2, 120));
         e.putInt("preTapDelay", num(preTapDelay, 1, 0, 60));
         e.putBoolean("close", close.isChecked()).putBoolean("sleepAfter", sleepAfter.isChecked())
-                .putBoolean("restart", restart.isChecked());
+                .putBoolean("restart", restart.isChecked()).putBoolean("lsposed", lsposed.isChecked());
         e.commit();
     }
 
@@ -334,9 +338,11 @@ public class MainActivity extends Activity {
     }
 
     private void refresh() {
+        boolean lsp = p.getBoolean("lsposed", false);
         service.setText(TapService.on() ? "✅ خدمة الضغط شغالة"
-                : "❌ خدمة الضغط مو مفعّلة: فعّل «ضغطة مجدولة» من إعدادات إمكانية الوصول");
-        service.setTextColor(TapService.on() ? 0xFF2E7D32 : 0xFFC62828);
+                : lsp ? "ℹ️ بدون إمكانية الوصول: يشتغل بإضافة LSPosed (افحصها من الإعدادات المتقدمة)"
+                : "❌ خدمة الضغط مو مفعّلة: فعّلها من إعدادات إمكانية الوصول، أو فعّل وضع LSPosed من الإعدادات المتقدمة");
+        service.setTextColor(TapService.on() ? 0xFF2E7D32 : lsp ? 0xFF1565C0 : 0xFFC62828);
         long next = p.getLong("next", 0);
         if (RunService.isRunning()) status.setText("⏳ فيه تشغيل شغال الحين");
         else if (p.getBoolean("armed", false) && next > 0) {
@@ -360,6 +366,35 @@ public class MainActivity extends Activity {
             String msg = Root.enableService(this) ? "تم، الخدمة بتشتغل خلال ثواني" : "ما انعطى الروت. فعّل الخدمة من الإعدادات بيدك";
             Prefs.log(this, msg);
             runOnUiThread(() -> toast(msg));
+        }).start();
+    }
+
+    private void checkLsposed() {
+        save();
+        final String pkg = p.getString("pkg", "");
+        if (pkg.isEmpty()) {
+            toast("اختر التطبيق أول");
+            return;
+        }
+        final long user = p.getLong("user", -1);
+        if (!Lsp.sameProfile(this, user)) {
+            Prefs.log(this, "التطبيق المستهدف في ملف ثاني، فالطلبات بتمر عبر الروت");
+        }
+        toast("بفتح التطبيق وأشوف هل الإضافة شغالة داخله...");
+        Apps.launch(this, pkg, user);
+        new Thread(() -> {
+            String r = null;
+            for (int i = 0; i < 5 && r == null; i++) {
+                android.os.SystemClock.sleep(1500);
+                r = Lsp.ping(this, pkg, user, 1500);
+            }
+            final String msg = r != null ? "✅ إضافة LSPosed " + r
+                    : "❌ الإضافة ما ردت (" + Lsp.lastError + "). فعّل «ضغطة مجدولة» في LSPosed، وعلّم على التطبيق في النطاق، وبعدها اقفل التطبيق إجبارياً وافتحه";
+            Prefs.log(this, msg);
+            runOnUiThread(() -> {
+                toast(msg);
+                refresh();
+            });
         }).start();
     }
 
@@ -393,18 +428,17 @@ public class MainActivity extends Activity {
 
     private void pickPoint(int s) {
         save();
-        TapService svc = TapService.instance;
-        if (svc == null) {
-            toast("فعّل خدمة الضغط أول");
-            return;
-        }
         String pkg = p.getString("pkg", "");
         if (pkg.isEmpty()) {
             toast("اختر التطبيق أول");
             return;
         }
+        if (!Marks.allowed(this)) {
+            toast("يحتاج إذن «الرسم فوق التطبيقات»، اضغط «فعّل بالروت» أو اعطه من إعدادات التطبيق");
+            return;
+        }
         toast("روح للصفحة اللي فيها الزر، بعد 7 ثواني تطلع طبقة تلمس فيها مكانه");
-        svc.showPicker("point" + Prefs.sfx(s), 7000);
+        Marks.showPicker(this, "point" + Prefs.sfx(s), 7000);
         Apps.launch(this, pkg, p.getLong("user", -1));
     }
 
@@ -419,8 +453,8 @@ public class MainActivity extends Activity {
             toast(err);
             return;
         }
-        if (!TapService.on()) {
-            toast("فعّل خدمة الضغط أول");
+        if (!TapService.on() && !p.getBoolean("lsposed", false)) {
+            toast("فعّل خدمة الضغط أول، أو فعّل وضع LSPosed من الإعدادات المتقدمة");
             return;
         }
         RunService.start(this, new Intent(this, RunService.class).putExtra("slot", slot).putExtra("check", check));
@@ -435,7 +469,9 @@ public class MainActivity extends Activity {
             toast(err);
             return;
         }
-        if (!TapService.on()) toast("⚠️ خدمة الضغط مو مفعّلة، فعّلها عشان يشتغل الموعد");
+        if (!TapService.on() && !p.getBoolean("lsposed", false)) {
+            toast("⚠️ خدمة الضغط مو مفعّلة، فعّلها عشان يشتغل الموعد");
+        }
         p.edit().putBoolean("armed", true).commit();
         String msg = Scheduler.schedule(this, false);
         toast(p.getBoolean("armed", false) ? msg + "\n" + Scheduler.until(p.getLong("next", 0)) : "الموعد فات، غيّر الوقت أو التاريخ");

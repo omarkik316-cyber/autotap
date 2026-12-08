@@ -43,6 +43,8 @@ public class MainActivity extends Activity {
             if (e.getAction() == MotionEvent.ACTION_UP) {
                 Log.i("TESTTARGET", "OUT user=" + Process.myUserHandle().hashCode());
                 Toast.makeText(this, "تم تسجيل الخروج بنجاح", Toast.LENGTH_LONG).show();
+                // نفس اللي تسويه الإضافة بمتابعة Toast، عشان الاختبار يغطي رسالة النجاح المؤقتة
+                com.autotap4.HookCore.onToast("تم تسجيل الخروج بنجاح");
             }
             return true;
         });
@@ -61,5 +63,13 @@ public class MainActivity extends Activity {
             }, 1500);
         });
         Log.i("TESTTARGET", "START user=" + user);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // نفس كود إضافة LSPosed، عشان الاختبار يغطي الضغط من داخل التطبيق
+        com.autotap4.HookCore.setLogger(s -> Log.i("TESTTARGET", s));
+        com.autotap4.HookCore.install(this);
     }
 }
